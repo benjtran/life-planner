@@ -25,8 +25,12 @@
         return reading === null ? '' : ` placeholder="${reading}" aria-description="Last session ${metric} ${reading}"`;
       };
       return `<article class="training-exercise">
-        <div class="exercise-heading"><div><h3>${name}</h3>${last ? `<p class="last-workout">Last logged ${esc(pretty(last.date))} · ${last.sets.length} ${last.sets.length === 1 ? 'set' : 'sets'}</p>` : ''}</div>${exercise.exerciseId && exercise.kind !== 'cardio'
-          ? `<button class="text-action" type="button" data-action="exercise-progress" data-exercise="${esc(exercise.exerciseId)}" aria-label="View progress for ${name}">Progress</button>` : ''}</div>
+        <div class="exercise-heading"><div><h3>${name}</h3>${last ? `<p class="last-workout">Last logged ${esc(pretty(last.date))} · ${last.sets.length} ${last.sets.length === 1 ? 'set' : 'sets'}</p>` : ''}</div>
+          <div class="exercise-actions">${exercise.exerciseId && exercise.kind !== 'cardio'
+            ? `<button class="text-action" type="button" data-action="exercise-progress" data-exercise="${esc(exercise.exerciseId)}" aria-label="View progress for ${name}">Progress</button>` : ''}
+            ${!exercise.removedFromPlan ? `<button class="text-action danger-text" type="button" data-action="remove-session-exercise" data-id="${id}" aria-label="Remove ${name} from this session">Remove</button>` : ''}
+          </div>
+        </div>
         ${exercise.kind === 'cardio'
           ? `<form class="cardio-entry" data-form="save-cardio" data-id="${id}"><label>Duration (min)<input type="number" inputmode="decimal" min="0" step="any" name="minutes" value="${esc(exercise.minutes)}"></label></form>`
           : `${sets.length ? `<div class="set-heading" aria-hidden="true"><span>Set</span><span>Reps</span><span>Weight</span></div>` : ''}
@@ -48,12 +52,15 @@
           ${date === today ? '' : '<button class="btn" type="button" data-action="workout-today">Today</button>'}
         </div>
       </div>
-      ${current.length ? `<div class="exercise-list">${current.map(exerciseCard).join('')}</div>` :
-        `<div class="training-empty session-empty">${scheduled ? '<p>No exercises scheduled for this workout.</p>' : ''}<button class="btn" type="button" data-action="training-view" data-view="templates">Go to Workout days</button></div>`}
+      ${current.length ? `<div class="exercise-list">${current.map(exerciseCard).join('')}</div>` : ''}
       ${removed.length ? `<details class="removed-exercises" data-date="${esc(date)}">
         <summary>Removed exercises with logged sets</summary>
         <div class="exercise-list">${removed.map(exerciseCard).join('')}</div>
       </details>` : ''}
+      <div class="session-exercise-actions">
+        <button class="btn${scheduled ? '' : ' primary'}" type="button" data-action="open-session-exercise-picker">+ Add exercise</button>
+        ${!scheduled ? '<button class="btn" type="button" data-action="training-view" data-view="templates">Go to Workout days</button>' : ''}
+      </div>
       ${scheduled ? `<div class="workout-actions">
         ${exercises.length ? `<button class="btn" type="button" data-action="save-workout-progress">${completed ? 'Save changes' : 'Save progress'}</button>` : ''}
         ${completed ? '<button class="btn primary" type="button" data-action="view-workout-task">View completed task</button>' :
@@ -61,6 +68,31 @@
       </div>` : ''}
     </div>`;
   }
+
+  function exerciseOptions(state, attached, esc) {
+    return state.exerciseLibrary.filter(exercise => !attached.has(exercise.id))
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map(exercise => `<option value="${esc(exercise.id)}">${esc(exercise.name)}</option>`).join('');
+  }
+
+  views.sessionExercisePicker = function (state, workout, esc) {
+    const active = new Set(workout.exercises.filter(entry => !entry.removedFromPlan).map(entry => entry.exerciseId || entry.id));
+    const options = exerciseOptions(state, active, esc);
+    return `<div class="dialog-title"><h2 id="session-exercise-title">Add exercise</h2>
+      <button class="btn icon-button" type="button" data-action="close-session-exercise-picker" aria-label="Close Add exercise">×</button></div>
+      <div class="device-body">
+        <p class="muted">Adds to this session. New exercises also go in your exercise library.</p>
+        ${options ? `<form class="session-exercise-form" data-form="link-session-exercise">
+          <label>Existing exercise<select name="exercise" required><option value="">Choose an exercise</option>${options}</select></label>
+          <button class="btn primary" type="submit">Add exercise</button>
+        </form>` : ''}
+        <form class="session-exercise-form" data-form="create-session-exercise">
+          <label>New exercise name<input name="name" required maxlength="200" placeholder="e.g. Crunch machine"></label>
+          <button class="btn" type="submit">Create and add</button>
+        </form>
+        <p class="danger-text" data-session-exercise-error role="alert" hidden></p>
+      </div>`;
+  };
 
   function templateExerciseRow(esc, templateId, exercise) {
     const name = esc(exercise.name);
@@ -86,13 +118,13 @@
   function templateExercises(ctx, workout) {
     const {state, esc} = ctx;
     const attached = new Set(workout.exercises.map(exercise => exercise.id));
-    const available = state.exerciseLibrary.filter(exercise => !attached.has(exercise.id)).sort((a, b) => a.name.localeCompare(b.name));
+    const options = exerciseOptions(state, attached, esc);
     const attrs = `data-id="${esc(workout.id)}"`;
     return `<div class="template-exercises">
       <div class="section-heading"><h2>Exercises</h2><span class="exercise-count">${attached.size} TOTAL</span></div>
       ${workout.exercises.map(exercise => templateExerciseRow(esc, workout.id, exercise)).join('')}
-      ${available.length ? `<form class="template-add" data-form="link-template-exercise" ${attrs}>
-        <label>Add existing exercise<select name="exercise" required><option value="">Choose an exercise</option>${available.map(exercise => `<option value="${esc(exercise.id)}">${esc(exercise.name)}</option>`).join('')}</select></label>
+      ${options ? `<form class="template-add" data-form="link-template-exercise" ${attrs}>
+        <label>Add existing exercise<select name="exercise" required><option value="">Choose an exercise</option>${options}</select></label>
         <button class="btn" type="submit">Add</button>
       </form>` : ''}
       <form class="template-add" data-form="add-template-exercise" ${attrs}>

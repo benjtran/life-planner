@@ -5,7 +5,7 @@ import {runInNewContext} from 'node:vm';
 
 const window = {};
 runInNewContext(readFileSync(new URL('../public/schedule.js', import.meta.url), 'utf8'), {window});
-const {withDefaults, workoutFor, workoutForLogging, previousWorkoutSets, pinWorkout, blankSet, activitiesFor, applyWorkoutInputs, formatRunPace, splitRunPace} = window.DaymarkSchedule;
+const {withDefaults, workoutFor, workoutForLogging, previousWorkoutSets, pinWorkout, blankSet, activitiesFor, applyWorkoutInputs, addSessionExercise, removeSessionExercise, formatRunPace, splitRunPace} = window.DaymarkSchedule;
 
 function planner() {
   return withDefaults({days: {}, tasks: [], templates: [{
@@ -95,6 +95,57 @@ test('upgrading old planner data preserves tasks and completed dated workouts', 
   assert.equal(workoutFor(state, '2026-11-23').title, 'One-off');
   assert.equal(state.runGoals.high, 2);
   assert.equal(state.runGoals.low, 4);
+});
+
+test('session additions and skips survive syncing and apply only to the selected date', () => {
+  let state = planner();
+  const date = '2026-11-23';
+  const extra = {id: 'row', name: 'Barbell row'};
+  state.exerciseLibrary.push(extra);
+  state.days['2026-11-20'] = {workout: {title: 'Upper day', exercises: [
+    {...extra, exerciseId: extra.id, sets: [{reps: 8, weight: 45}, {reps: 7, weight: 50}]}
+  ]}};
+  const workout = pinWorkout(state, date, date);
+  const added = addSessionExercise(state, date, workout, extra);
+  assert.equal(added.exerciseId, 'row');
+  assert.equal(added.sets.length, 2);
+  assert.ok(added.sets.every(set => set.reps === null && set.weight === null));
+  removeSessionExercise(workout, 'lat');
+  state = withDefaults(JSON.parse(JSON.stringify(state)));
+  assert.deepEqual(Array.from(workoutFor(state, date, date).exercises, entry => entry.id), ['row']);
+  assert.deepEqual(Array.from(workoutFor(state, '2026-11-30', date).exercises, entry => entry.id), ['lat']);
+  assert.deepEqual(Array.from(state.templates[0].exercises, entry => entry.id), ['lat']);
+  const saved = applyWorkoutInputs(state, date, [{form: 'save-set', id: 'row', index: 0, values: {reps: '9', weight: '50'}}], date);
+  assert.equal(saved.exercises[0].sets[0].reps, 9);
+  assert.equal(activitiesFor(state, date, date)[0].detail, '1 exercise');
+});
+
+test('a removed exercise keeps logged sets and re-adding it restores the same row', () => {
+  const state = planner();
+  const date = '2026-11-23';
+  const workout = applyWorkoutInputs(state, date, [{form: 'save-set', id: 'lat', index: 0, values: {reps: '10', weight: '60'}}], date);
+  removeSessionExercise(workout, 'lat');
+  const skipped = pinWorkout(state, date, date);
+  assert.equal(skipped.exercises[0].removedFromPlan, true);
+  assert.equal(skipped.exercises[0].sets[0].weight, 60);
+  addSessionExercise(state, date, skipped, state.exerciseLibrary[0]);
+  const restored = workoutFor(state, date, date).exercises;
+  assert.equal(restored.length, 1);
+  assert.equal(restored[0].removedFromPlan, undefined);
+  assert.equal(restored[0].sets[0].weight, 60);
+});
+
+test('an unscheduled day can start and complete a workout without a template', () => {
+  const state = planner();
+  const date = '2026-11-24';
+  const workout = pinWorkout(state, date, date);
+  assert.equal(activitiesFor(state, date, date).length, 0);
+  addSessionExercise(state, date, workout, state.exerciseLibrary[0]);
+  state.plannedCompletions[`workout:${date}`] = true;
+  const [item] = activitiesFor(state, date, date);
+  assert.equal(item.title, 'Workout');
+  assert.equal(item.done, true);
+  assert.equal(state.templates.length, 1);
 });
 
 test('appending a set preserves typed reps and weight in the earlier set and its undo snapshot', () => {

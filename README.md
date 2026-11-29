@@ -4,6 +4,8 @@ lifesolver organizes tasks and training. Calendar gives a read-only overview of 
 
 Use **Add existing exercise** to share one exercise across multiple workout days. Progress combines its sets from every workout. Select **Edit workout** in Session history to correct a past session.
 
+In **Log workout**, use **Add exercise** to add from your library, create an exercise, or start a workout on an unscheduled date. Additions and removals here apply to the selected session.
+
 ## Run on your computer
 
 With Node.js 22 or newer, run `npm start` from this repository and open <http://127.0.0.1:4173/>. A new planner starts empty. The app has no package dependencies.

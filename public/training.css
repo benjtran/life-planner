@@ -56,6 +56,12 @@
 .exercise-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-bottom: 10px; }
 .exercise-heading > div { min-width: 0; }
 .exercise-heading .text-action { min-height: 34px; }
+.exercise-actions, .session-exercise-actions { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.session-exercise-actions { margin-top: 14px; }
+#session-exercise-picker .session-exercise-form { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+@media (max-width: 380px) {
+  #session-exercise-picker .session-exercise-form { grid-template-columns: minmax(0, 1fr); }
+}
 .last-workout { margin-top: 3px; color: var(--muted); font-size: .875rem; }
 
 @media (max-width: 850px) {
@@ -93,8 +99,6 @@
 .set-index { color: var(--muted); font-size: .875rem; font-weight: 650; }
 .add-set { margin-top: 12px; min-height: 44px; }
 .cardio-entry { max-width: 180px; }
-.session-empty { padding: 25px 16px; }
-.session-empty p { margin-bottom: 12px; }
 .workout-actions { position: sticky; z-index: 1; bottom: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; padding-block: 10px; background: var(--canvas); }
 .workout-actions .btn { min-height: 44px; }
 body:has(.workout-actions) .toast { bottom: 76px; }

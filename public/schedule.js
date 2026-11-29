@@ -55,6 +55,10 @@
     return exercise.done || exercise.minutes != null || exercise.sets?.some(set => set.reps != null || set.weight != null);
   }
 
+  const exerciseKey = entry => entry.exerciseId || entry.id;
+  const freshExercise = exercise => ({...exercise, exerciseId: exercise.id, kind: 'strength', sets: [blankSet()]});
+  const activeExercise = ({removedFromPlan, ...entry}) => entry;
+
   function workoutCompleted(state, date, workout) {
     const exercises = workout.exercises.filter(exercise => !exercise.removedFromPlan);
     return state.plannedCompletions?.[workoutItemId(date)] ?? (exercises.length > 0 && exercises.every(exercise => exercise.done === true));
@@ -79,28 +83,29 @@
       if (!followsPlan) return saved;
     }
 
+    const skipped = new Set(saved?.skippedExerciseIds);
     const planned = new Map();
     for (const exercise of scheduled.flatMap(template => template.exercises)) {
-      if (!planned.has(exercise.id)) planned.set(exercise.id, exercise);
+      if (!skipped.has(exercise.id) && !planned.has(exercise.id)) planned.set(exercise.id, exercise);
     }
-    const fresh = exercise => ({...exercise, exerciseId: exercise.id, kind: 'strength', sets: [blankSet()]});
     if (pinned) {
       const exercises = [];
       for (const exercise of planned.values()) {
-        const logged = existing.filter(entry => entry.kind !== 'cardio' && (entry.exerciseId || entry.id) === exercise.id);
-        exercises.push(...(logged.length ? logged.map(({removedFromPlan, ...entry}) => entry) : [fresh(exercise)]));
+        const logged = existing.filter(entry => entry.kind !== 'cardio' && exerciseKey(entry) === exercise.id);
+        exercises.push(...(logged.length ? logged.map(activeExercise) : [freshExercise(exercise)]));
       }
       for (const entry of existing) {
-        if (entry.kind === 'cardio') exercises.push(entry);
-        else if (!planned.has(entry.exerciseId || entry.id) && isRecorded(entry)) exercises.push({...entry, removedFromPlan: true});
+        if (entry.kind !== 'cardio' && planned.has(exerciseKey(entry))) continue;
+        if (!skipped.has(exerciseKey(entry)) && (entry.kind === 'cardio' || entry.addedToSession)) exercises.push(activeExercise(entry));
+        else if (isRecorded(entry)) exercises.push({...entry, removedFromPlan: true});
       }
-      return {title: plannedTitle, templateIds, exercises};
+      return {...saved, title: plannedTitle, templateIds, exercises};
     }
 
-    const used = new Set(existing.map(exercise => exercise.exerciseId || exercise.id));
-    const recurring = [...planned.values()].filter(exercise => !used.has(exercise.id)).map(fresh);
+    const used = new Set(existing.map(exerciseKey));
+    const recurring = [...planned.values()].filter(exercise => !used.has(exercise.id)).map(freshExercise);
     const titles = [...new Set([saved?.title, ...scheduled.map(template => template.title)].filter(Boolean))];
-    return {title: titles.join(' + '), templateIds, exercises: [...existing, ...recurring]};
+    return {...saved, title: titles.join(' + '), templateIds, exercises: [...existing, ...recurring]};
   }
 
   function previousWorkoutSets(state, date) {
@@ -137,6 +142,36 @@
     day.workout = workout;
     day.workoutPinned = true;
     return workout;
+  }
+
+  function addSessionExercise(state, date, workout, exercise) {
+    if (workout.skippedExerciseIds) workout.skippedExerciseIds = workout.skippedExerciseIds.filter(id => id !== exercise.id);
+    const existing = workout.exercises.filter(entry => entry.kind !== 'cardio' && exerciseKey(entry) === exercise.id);
+    if (existing.length) {
+      for (const entry of existing) {
+        delete entry.removedFromPlan;
+        entry.addedToSession = true;
+      }
+      return existing[0];
+    }
+    const entry = {...freshExercise(exercise), addedToSession: true};
+    const last = previousWorkoutSets(state, date).get(exercise.id);
+    if (last) entry.sets = last.sets.map(blankSet);
+    workout.exercises.push(entry);
+    return entry;
+  }
+
+  function removeSessionExercise(workout, rowId) {
+    const target = workout.exercises.find(entry => entry.id === rowId && !entry.removedFromPlan);
+    if (!target) return;
+    const key = exerciseKey(target);
+    workout.skippedExerciseIds = [...new Set([...(workout.skippedExerciseIds || []), key])];
+    workout.exercises = workout.exercises.filter(entry => {
+      if (exerciseKey(entry) !== key) return true;
+      if (!isRecorded(entry)) return false;
+      entry.removedFromPlan = true;
+      return true;
+    });
   }
 
   const runItemId = (date, typeId) => `run:${date}:${typeId}`;
@@ -198,5 +233,5 @@
     return workout;
   }
 
-  window.DaymarkSchedule = {withDefaults, exerciseNameKey, workoutForLogging, previousWorkoutSets, workoutFor, pinWorkout, emptyWorkout, blankSet, activitiesFor, workoutItemId, formatRunPace, splitRunPace, applyWorkoutInputs};
+  window.DaymarkSchedule = {withDefaults, exerciseNameKey, workoutForLogging, previousWorkoutSets, workoutFor, pinWorkout, emptyWorkout, blankSet, activitiesFor, workoutItemId, formatRunPace, splitRunPace, applyWorkoutInputs, addSessionExercise, removeSessionExercise};
 })();

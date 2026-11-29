@@ -18,7 +18,7 @@
   const today = dateKey(new Date());
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
   const id = () => globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-  const {withDefaults, exerciseNameKey, pinWorkout, emptyWorkout, blankSet, activitiesFor, workoutItemId, formatRunPace, splitRunPace, applyWorkoutInputs} = window.DaymarkSchedule;
+  const {withDefaults, exerciseNameKey, workoutFor, pinWorkout, emptyWorkout, blankSet, activitiesFor, workoutItemId, formatRunPace, splitRunPace, applyWorkoutInputs, addSessionExercise, removeSessionExercise} = window.DaymarkSchedule;
   const blankDay = () => ({workout: emptyWorkout(), cardio: ''});
   const taskTone = (due) => !due ? 'none' : due === today ? 'today' : due === addDays(today, 1) ? 'tomorrow' : due < today ? 'overdue' : 'later';
   const mondayOf = (value) => addDays(value, -((parseDate(value).getDay() + 6) % 7));
@@ -328,10 +328,12 @@
     return saved;
   }
 
+  const findLibraryExercise = (existingId, name) => state.exerciseLibrary.find(entry => existingId ? entry.id === existingId : exerciseNameKey(entry.name) === exerciseNameKey(name));
+
   async function addTemplateExercise(templateId, {existingId, name}) {
     const template = state.templates.find(entry => entry.id === templateId);
     if (!template) return;
-    const existing = state.exerciseLibrary.find(entry => existingId ? entry.id === existingId : exerciseNameKey(entry.name) === exerciseNameKey(name));
+    const existing = findLibraryExercise(existingId, name);
     if (existingId && !existing) return notify('Choose an exercise to add.');
     if (existing && template.exercises.some(entry => entry.id === existing.id)) return notify('This exercise is already on this workout day.');
     const exercise = existing || {id: id(), name};
@@ -372,6 +374,40 @@
     const before = preserveEntriesOnUndo && inputs.length ? copy(next) : state;
     update(workout, next);
     return useState(next, [...past, {state: before, message}], [], message);
+  }
+
+  function openSessionExercisePicker() {
+    if (workoutForms().some(form => !form.reportValidity())) return;
+    const dialog = $('session-exercise-picker');
+    dialog.innerHTML = window.DaymarkViews.sessionExercisePicker(state, workoutFor(state, workoutDate, today), esc);
+    dialog.showModal();
+    dialog.querySelector('select, input')?.focus({preventScroll: true});
+  }
+
+  async function saveSessionExercise({existingId, name}) {
+    const dialog = $('session-exercise-picker');
+    const notice = dialog.querySelector('[data-session-exercise-error]');
+    const showError = message => {
+      notice.textContent = message;
+      notice.hidden = false;
+    };
+    if (!existingId && !name) return showError('Enter an exercise name.');
+    const existing = findLibraryExercise(existingId, name);
+    if (existingId && !existing) return showError('Choose an exercise from your library.');
+    if (existing && workoutFor(state, workoutDate, today).exercises.some(entry => !entry.removedFromPlan && (entry.exerciseId || entry.id) === existing.id)) {
+      return showError('This exercise is already in this session.');
+    }
+    const exercise = existing || {id: id(), name};
+    let rowId;
+    notice.hidden = true;
+    const saved = await changeWorkout('Exercise added to this session.', (workout, next) => {
+      if (!existing) next.exerciseLibrary.push(exercise);
+      rowId = addSessionExercise(next, workoutDate, workout, exercise).id;
+    }, true);
+    if (!saved) return showError('Couldn’t save the exercise. Try again.');
+    dialog.close();
+    const firstSet = workoutForms().find(form => form.dataset.id === rowId);
+    (firstSet?.elements.namedItem('reps') || $('view').querySelector('[data-action="open-session-exercise-picker"]'))?.focus();
   }
 
   function saveWorkoutProgress() {
@@ -555,6 +591,9 @@
         return;
       }
       case 'workout-today': return showWorkoutDate(today);
+      case 'open-session-exercise-picker': return openSessionExercisePicker();
+      case 'close-session-exercise-picker': return $('session-exercise-picker').close();
+      case 'remove-session-exercise': return changeWorkout('Exercise removed from this session.', workout => removeSessionExercise(workout, itemId), true);
       case 'add-set': {
         let nextSet;
         return Promise.resolve(changeWorkout('Set added.', (workout) => {
@@ -619,6 +658,8 @@
     const data = new FormData(form);
     const get = (name) => String(data.get(name) ?? '').trim();
     switch (action) {
+      case 'link-session-exercise': return saveSessionExercise({existingId: get('exercise')});
+      case 'create-session-exercise': return saveSessionExercise({name: get('name')});
       case 'save-task': {
         const title = get('title');
         if (!title) return;
