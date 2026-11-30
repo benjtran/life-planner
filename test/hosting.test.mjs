@@ -36,3 +36,79 @@ test('the hosted store isolates accounts and rejects stale edits', async (t) => 
   assert.equal((await put('owner', 1)).status, 200);
   assert.equal((await get('owner')).revision, 2);
 });
+
+test('Garmin is private per account and returns only the requested daily metrics', async (t) => {
+  const {DatabaseSync} = await import('node:sqlite');
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  db.exec(readFileSync(new URL('../drizzle/0001_garmin_connections.sql', import.meta.url), 'utf8'));
+  const env = {
+    GARMIN_KEY_ENCRYPTION_KEY: '11'.repeat(32),
+    DB: {prepare: sql => ({bind: (...args) => ({first: async () => db.prepare(sql).get(...args)})})},
+  };
+  const key = 'garmin-test-key';
+  const token = `header.${Buffer.from(JSON.stringify({exp: Math.floor(Date.now() / 1000) + 600})).toString('base64url')}.signature`;
+  const upstream = [];
+  const garminWorker = createHostedHandler({}, async (url, {headers, method, redirect}) => {
+    const {origin, pathname, searchParams} = new URL(url);
+    assert.equal(origin, 'https://personal.connectapi.garmin.com');
+    assert.equal(redirect, 'error');
+    upstream.push(pathname);
+    if (method === 'POST') {
+      return headers.Authorization === 'ApiKey ' + key ? new Response(token) : new Response(null, {status: 401});
+    }
+    assert.equal(headers.Authorization, 'Bearer ' + token);
+    if (pathname.endsWith('/2026-11-23/2026-11-28')) return Response.json([
+      {calendarDate: '2026-11-23', totalSteps: 0, stepGoal: 50},
+      {calendarDate: '2026-11-28', totalSteps: 4567, totalDistance: 3000},
+      {calendarDate: '2026-11-29', totalSteps: 333},
+    ]);
+    assert.equal(pathname, '/sleep-service/sleep/dailySleepSummariesByDate');
+    assert.equal(searchParams.get('startDate'), '2026-11-23');
+    assert.equal(searchParams.get('endDate'), '2026-11-28');
+    return Response.json([{calendarDate: '2026-11-28', sleepTimeSeconds: 29100, sleepScore: 88, id: 1234}]);
+  });
+
+  const health = '/api/garmin?start=2026-11-23&end=2026-11-28';
+  const get = (user, path = health) => garminWorker.fetch(request(path, user), env);
+  const connect = (user, origin, value = key) => garminWorker.fetch(request('/api/garmin', user, {
+    method: 'PUT', headers: {Origin: origin, 'Content-Type': 'application/json'}, body: JSON.stringify({key: value}),
+  }), env);
+  assert.equal((await get(undefined)).status, 401);
+  assert.equal((await connect('owner', 'https://another.example')).status, 403);
+  assert.equal((await get('owner', '/api/garmin?start=2026-10-01&end=2026-11-28')).status, 400);
+  assert.equal((await get('owner', '/api/garmin?start=2026-11-31&end=2026-12-01')).status, 400);
+  assert.deepEqual(await (await get('owner')).json(), {connected: false});
+  assert.equal(upstream.length, 0);
+
+  const connected = await connect('owner', 'https://daymark.example');
+  assert.equal(connected.status, 200);
+  assert.deepEqual(await connected.json(), {connected: true});
+  const row = db.prepare('SELECT * FROM garmin_connections').get();
+  assert.equal(row.user_id, 'owner');
+  assert.notEqual(row.encrypted_key, key);
+  assert.equal(row.encrypted_key.includes(key), false);
+
+  assert.equal((await connect('owner', 'https://daymark.example', 'bad')).status, 422);
+  const freshWorker = createHostedHandler({}, async (_url, {headers}) => {
+    assert.equal(headers.Authorization, 'ApiKey ' + key);
+    return new Response(null, {status: 401});
+  });
+  const expired = await freshWorker.fetch(request(health, 'owner'), env);
+  assert.equal((await expired.json()).reconnect, true);
+  const stats = await get('owner');
+  assert.equal(stats.headers.get('Cache-Control'), 'no-store');
+  const payload = await stats.json();
+  assert.deepEqual(payload.days, [{date: '2026-11-23', steps: 0}, {date: '2026-11-28', steps: 4567, sleepSeconds: 29100}]);
+  assert.ok(Number.isFinite(Date.parse(payload.syncedAt)));
+  assert.deepEqual(await (await get('other')).json(), {connected: false});
+
+  const disconnect = (origin, user = 'owner') => garminWorker.fetch(request('/api/garmin', user, {
+    method: 'DELETE', headers: {Origin: origin},
+  }), env);
+  assert.equal((await disconnect('https://another.example')).status, 403);
+  assert.equal((await disconnect('https://daymark.example', 'other')).status, 200);
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM garmin_connections').get().count, 1);
+  assert.equal((await disconnect('https://daymark.example')).status, 200);
+  assert.deepEqual(await (await get('owner')).json(), {connected: false});
+});

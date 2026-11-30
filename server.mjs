@@ -23,6 +23,7 @@ const types = {
   '/app.js':'text/javascript; charset=utf-8', '/appearance.js':'text/javascript; charset=utf-8', '/calendar.js':'text/javascript; charset=utf-8',
   '/training.js':'text/javascript; charset=utf-8', '/tasks.js':'text/javascript; charset=utf-8', '/schedule.js':'text/javascript; charset=utf-8',
   '/style.css':'text/css; charset=utf-8', '/calendar.css':'text/css; charset=utf-8', '/training.css':'text/css; charset=utf-8', '/tasks.css':'text/css; charset=utf-8',
+  '/health.js':'text/javascript; charset=utf-8', '/health.css':'text/css; charset=utf-8',
   '/manifest.webmanifest':'application/manifest+json', '/daymark-icon.svg':'image/svg+xml', '/lifesolver-icon-180.png':'image/png',
   '/geist.woff2':'font/woff2', '/geist-OFL.txt':'text/plain; charset=utf-8'
 };

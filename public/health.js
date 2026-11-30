@@ -1,0 +1,288 @@
+(() => {
+  'use strict';
+
+  const number = new Intl.NumberFormat('en');
+  const dayName = new Intl.DateTimeFormat('en', {weekday: 'short'});
+  const syncTime = new Intl.DateTimeFormat('en', {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
+  const localDate = value => new Date(value + 'T12:00:00');
+  const stepCount = value => Number.isSafeInteger(value) ? number.format(value) : '—';
+
+  function duration(seconds) {
+    if (!Number.isSafeInteger(seconds)) return '—';
+    const minutes = Math.round(seconds / 60);
+    return Math.floor(minutes / 60) + 'h ' + minutes % 60 + 'm';
+  }
+
+  function axisStep(values) {
+    const interval = Math.max(400, ...values) / 4;
+    const magnitude = 10 ** Math.floor(Math.log10(interval));
+    return [1, 2, 2.5, 5, 10].find(multiplier => multiplier * magnitude >= interval) * magnitude;
+  }
+
+  function mount(view, {hosted, today, addDays, mondayOf, pretty, esc}) {
+    if (!hosted) {
+      view.innerHTML = '<section class="health-view panel health-setup"><h2>Garmin Connect</h2><p class="muted">Garmin sync is available in the hosted lifesolver app.</p></section>';
+      return;
+    }
+
+    view.innerHTML = `<div class="health-view">
+      <div class="health-source">
+        <p id="health-status" role="status" class="muted">Checking Garmin connection…</p>
+        <button type="button" class="btn" id="health-sync" hidden>Sync now</button>
+      </div>
+      <details class="panel health-setup" id="health-connection" hidden>
+        <summary id="health-connection-title">Connect Garmin</summary>
+        <div class="health-setup-body">
+          <p>Create a key in <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener noreferrer">Garmin Connect</a> and enter it here to show your steps and sleep in lifesolver.</p>
+          <form id="health-key-form" class="health-key-form" autocomplete="off">
+            <label>Personal API key<input id="health-key" type="password" required maxlength="2048" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+            <button id="health-connect" class="btn primary" type="submit">Connect Garmin</button>
+          </form>
+          <button type="button" class="btn danger-text" id="health-disconnect" hidden>Disconnect Garmin</button>
+        </div>
+      </details>
+      <div class="health-content" id="health-content" hidden>
+        <div class="health-toolbar">
+          <div class="view-switcher segmented" role="group" aria-label="Health view">
+            <button type="button" id="health-week" aria-pressed="true">Week</button>
+            <button type="button" id="health-history" aria-pressed="false">History</button>
+            <span class="view-switcher-highlight" aria-hidden="true"></span>
+          </div>
+          <label class="health-jump">Jump to date <input type="date" id="health-date" max="${today}" value="${today}" required></label>
+        </div>
+        <section id="health-summary" class="health-summary" aria-label="Selected day">
+          <div class="panel health-stat"><h2 id="health-steps-title">Today’s steps</h2><p id="health-steps">—</p></div>
+          <div class="panel health-stat"><h2 id="health-sleep-title">Last night’s sleep</h2><p id="health-sleep">—</p></div>
+        </section>
+        <section class="panel health-panel" aria-labelledby="health-chart-title">
+          <div class="health-panel-header">
+            <div><h2 id="health-chart-title">Weekly steps</h2><p id="health-period" class="muted"></p></div>
+            <div class="health-period-controls" role="group" aria-label="Browse dates">
+              <button type="button" class="btn" id="health-previous">Previous</button>
+              <button type="button" class="btn" id="health-current">Today</button>
+              <button type="button" class="btn" id="health-next">Next</button>
+            </div>
+          </div>
+          <div id="health-data"></div>
+        </section>
+      </div>
+    </div>`;
+    const root = view.firstElementChild;
+    const get = name => root.querySelector('#health-' + name);
+    const endpoint = 'api/garmin';
+    let connected = null;
+    let reconnect = false;
+    let mode = 'week';
+    let selected = today;
+    let historyEnd = today;
+    let displayDays = new Map();
+    let syncedAt = '';
+    let error = '';
+    let controller;
+    let loading = false;
+    let changingKey = false;
+
+    function period() {
+      if (mode === 'history') return [addDays(historyEnd, -27), historyEnd];
+      const start = mondayOf(selected);
+      return [start, addDays(start, 6)];
+    }
+
+    function draw() {
+      const [start, end] = period();
+      get('status').textContent = changingKey ? 'Updating Garmin connection…'
+        : error ? error
+        : loading ? 'Syncing with Garmin Connect…'
+        : syncedAt ? 'Garmin Connect · Synced ' + syncTime.format(new Date(syncedAt))
+        : connected === false ? 'Garmin Connect is disconnected.' : 'Garmin Connect';
+      get('sync').hidden = connected === false;
+      get('sync').disabled = loading || changingKey;
+      get('connection').hidden = connected === null;
+      get('connection-title').textContent = connected ? 'Manage Garmin connection' : 'Connect Garmin';
+      get('connect').textContent = connected ? 'Replace key' : 'Connect Garmin';
+      get('key').disabled = changingKey;
+      get('connect').disabled = changingKey;
+      get('disconnect').hidden = !connected;
+      get('disconnect').disabled = changingKey;
+      get('content').hidden = !connected || reconnect;
+      get('week').setAttribute('aria-pressed', String(mode === 'week'));
+      get('history').setAttribute('aria-pressed', String(mode === 'history'));
+      get('date').value = mode === 'history' ? historyEnd : selected;
+      get('summary').hidden = mode === 'history';
+      get('chart-title').textContent = mode === 'history' ? 'Daily history' : 'Weekly steps';
+      get('period').textContent = pretty(start) + ' – ' + pretty(end);
+      get('next').disabled = end >= today;
+      get('previous').setAttribute('aria-label', mode === 'week' ? 'Previous week' : 'Previous 28 days');
+      get('next').setAttribute('aria-label', mode === 'week' ? 'Next week' : 'Next 28 days');
+
+      if (!connected || reconnect) return;
+      if (mode === 'week') drawWeek(start);
+      else drawHistory(start, end);
+    }
+
+    function selectDay(date) {
+      selected = date;
+      get('date').value = date;
+      const day = displayDays.get(date);
+      get('steps-title').textContent = date === today ? 'Today’s steps' : 'Steps · ' + pretty(date);
+      get('sleep-title').textContent = date === today ? 'Last night’s sleep' : 'Sleep ending · ' + pretty(date);
+      get('steps').textContent = stepCount(day?.steps);
+      get('sleep').textContent = duration(day?.sleepSeconds);
+      for (const button of get('data').querySelectorAll('[data-health-day]')) {
+        button.setAttribute('aria-pressed', String(button.dataset.healthDay === date));
+      }
+    }
+
+    function drawWeek(start) {
+      const dates = Array.from({length: 7}, (_, index) => addDays(start, index));
+      const increment = axisStep(dates.map(date => displayDays.get(date)?.steps ?? 0));
+      const limit = increment * 4;
+      get('data').innerHTML = `<div class="health-chart">
+        <div class="health-chart-grid" aria-hidden="true">${[4, 3, 2, 1, 0].map(mark => `<span>${number.format(mark * increment)}</span>`).join('')}</div>
+        <div class="health-chart-bars">${dates.map(date => {
+          const steps = displayDays.get(date)?.steps;
+          const label = stepCount(steps);
+          const available = Number.isSafeInteger(steps);
+          const height = available ? (steps / limit) * 100 : 0;
+          const description = available ? label + ' steps' : 'no step data';
+          return `<button type="button" class="health-day" aria-label="${esc(pretty(date) + ', ' + description)}" data-health-day="${date}" ${date > today ? 'disabled' : ''}>
+            <span class="health-day-plot"><span class="health-bar${available ? '' : ' is-missing'}" style="--bar-height:${height}%"><span class="health-bar-label" aria-hidden="true">${label}</span></span></span>
+            <span class="health-weekday" aria-hidden="true">${dayName.format(localDate(date))}</span>
+          </button>`;
+        }).join('')}</div>
+      </div>
+      <p class="health-chart-note muted">${loading && !displayDays.size ? 'Loading daily steps…' : 'Select a day to see its steps and sleep.'}</p>`;
+      selectDay(selected);
+    }
+
+    function drawHistory(start, end) {
+      const days = [...displayDays.values()].filter(day => day.date >= start && day.date <= end).reverse();
+      get('data').innerHTML = days.length ? `<table class="health-history">
+        <thead><tr><th scope="col">Date</th><th scope="col">Steps</th><th scope="col">Sleep</th></tr></thead>
+        <tbody>${days.map(day => `<tr><th scope="row">${esc(pretty(day.date))}</th><td>${stepCount(day.steps)}</td><td>${duration(day.sleepSeconds)}</td></tr>`).join('')}</tbody>
+      </table>` : `<p class="empty">${loading ? 'Loading history…' : error ? 'History is unavailable for this period.' : 'No Garmin records for this date range.'}</p>`;
+    }
+
+    async function load({clear = false} = {}) {
+      controller?.abort();
+      const task = new AbortController();
+      controller = task;
+      error = '';
+      loading = true;
+      if (clear) displayDays = new Map();
+      draw();
+      try {
+        const [start, end] = period();
+        const query = new URLSearchParams({start, end: end > today ? today : end});
+        const response = await fetch(endpoint + '?' + query, {signal: task.signal, cache: 'no-store'});
+        const data = await response.json();
+        if (task.signal.aborted || !root.isConnected) return;
+        if (!response.ok) {
+          if (data.reconnect) {
+            connected = true;
+            reconnect = true;
+            get('connection').open = true;
+          }
+          throw new Error(data.error || 'Could not sync with Garmin.');
+        }
+        if (connected !== data.connected) get('connection').open = !data.connected;
+        connected = data.connected;
+        reconnect = false;
+        displayDays = new Map((data.days || []).map(day => [day.date, day]));
+        syncedAt = data.syncedAt || '';
+      } catch (failure) {
+        if (task.signal.aborted || !root.isConnected) return;
+        error = failure.message === 'Failed to fetch' || failure instanceof SyntaxError ? 'Could not sync with Garmin.' : failure.message;
+      } finally {
+        if (task === controller && root.isConnected) {
+          loading = false;
+          draw();
+        }
+      }
+    }
+
+    async function setConnection(method, key) {
+      if (changingKey) return;
+      changingKey = true;
+      error = '';
+      controller?.abort();
+      loading = false;
+      draw();
+      try {
+        const options = method === 'PUT' ? {method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key})} : {method};
+        const response = await fetch(endpoint, options);
+        const data = await response.json();
+        if (!root.isConnected) return;
+        if (!response.ok) {
+          error = data.error || 'Could not update the Garmin connection.';
+          return;
+        }
+        connected = data.connected;
+        reconnect = false;
+        get('key').value = '';
+        displayDays = new Map();
+        syncedAt = '';
+        get('connection').open = !connected;
+        if (connected) load({clear: true});
+      } catch {
+        error = 'Could not update the Garmin connection.';
+      } finally {
+        if (root.isConnected) {
+          changingKey = false;
+          draw();
+          if (error || !connected) get('key').focus();
+          else get('connection-title').focus();
+        }
+      }
+    }
+
+    function showMode(next) {
+      if (mode === next) return;
+      if (next === 'history') historyEnd = selected === today ? today : selected;
+      else selected = historyEnd;
+      mode = next;
+      load({clear: true});
+    }
+
+    function browse(direction) {
+      if (mode === 'history') {
+        const end = addDays(historyEnd, direction * 28);
+        historyEnd = end > today ? today : end;
+      } else {
+        const date = addDays(selected, direction * 7);
+        selected = date > today ? today : date;
+      }
+      load({clear: true});
+    }
+
+    get('week').addEventListener('click', () => showMode('week'));
+    get('history').addEventListener('click', () => showMode('history'));
+    get('previous').addEventListener('click', () => browse(-1));
+    get('next').addEventListener('click', () => browse(1));
+    get('current').addEventListener('click', () => {
+      selected = historyEnd = today;
+      load({clear: true});
+    });
+    get('date').addEventListener('change', event => {
+      if (!event.target.validity.valid) return;
+      if (mode === 'history') historyEnd = event.target.value;
+      else selected = event.target.value;
+      load({clear: true});
+    });
+    get('data').addEventListener('click', event => {
+      const day = event.target.closest('[data-health-day]')?.dataset.healthDay;
+      if (day) selectDay(day);
+    });
+    get('sync').addEventListener('click', () => load());
+    get('key-form').addEventListener('submit', event => {
+      event.preventDefault();
+      setConnection('PUT', get('key').value.trim());
+    });
+    get('disconnect').addEventListener('click', () => {
+      if (window.confirm('Disconnect Garmin from lifesolver?')) setConnection('DELETE');
+    });
+    load();
+  }
+
+  window.DaymarkHealth = {mount};
+})();

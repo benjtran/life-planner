@@ -116,6 +116,7 @@ select { appearance: auto; }
 :is(.view-switcher, .section-switcher) > button { position: relative; z-index: 1; }
 :is(.view-switcher, .section-switcher):has(> button:nth-child(2):is([aria-pressed="true"], [aria-current="page"])) { --active-option: 2; }
 :is(.view-switcher, .section-switcher):has(> button:nth-child(3):is([aria-pressed="true"], [aria-current="page"])) { --active-option: 3; }
+.section-switcher:has(> button:nth-child(4)[aria-current="page"]) { --active-option: 4; }
 .view-switcher-highlight {
   position: absolute;
   inset: 0;
@@ -159,7 +160,7 @@ select { appearance: auto; }
   .topbar .theme-toggle { width: 36px; padding: 6px; min-height: 36px; }
   .main-inner { padding: 20px 12px calc(86px + env(safe-area-inset-bottom)); }
   .page-heading { margin-bottom: 15px; align-items: center; }
-  .mobile-nav { position: fixed; z-index: 3; inset: auto 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 5px 4px max(5px, env(safe-area-inset-bottom)); color: var(--muted); background: var(--chrome); box-shadow: 0 -1px var(--line); }
+  .mobile-nav { position: fixed; z-index: 3; inset: auto 0 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 5px 4px max(5px, env(safe-area-inset-bottom)); color: var(--muted); background: var(--chrome); box-shadow: 0 -1px var(--line); }
   .mobile-nav .nav-button { flex-direction: column; justify-content: center; align-items: center; gap: 4px; padding: 5px 1px; width: 100%; min-height: 49px; font-size: .75rem; }
   .toast { bottom: calc(71px + env(safe-area-inset-bottom)); right: 12px; }
   .main-inner .training-view input, .main-inner .training-view select { font-size: 1rem; }

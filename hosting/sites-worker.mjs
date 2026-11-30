@@ -13,13 +13,164 @@ async function readPlanner(db, user) {
   return row ? {revision: row.revision, ...JSON.parse(row.payload)} : empty();
 }
 
-export function createHostedHandler(assets) {
+const garminBase = 'https://personal.connectapi.garmin.com';
+const garminTokenPath = '/personalapitoken-service/personal-api/personal-api-key/token';
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+const dayMs = 86_400_000;
+const base64 = bytes => btoa(String.fromCharCode(...bytes));
+const fromBase64 = value => Uint8Array.from(atob(value), char => char.charCodeAt(0));
+
+function garminDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value ?? '')) return NaN;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value ? timestamp : NaN;
+}
+
+class GarminError extends Error {
+  constructor(status) {
+    super('Garmin request failed');
+    this.status = status;
+  }
+}
+
+function createGarminHandler(fetchGarmin) {
+  // Cache only the most recent short-lived token in this Worker isolate.
+  let cachedToken;
+
+  async function garminFetch(path, authorization, method = 'GET') {
+    const response = await fetchGarmin(garminBase + path, {
+      method, headers: {Authorization: authorization},
+      redirect: 'error', signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new GarminError(response.status);
+    return response;
+  }
+
+  async function getToken(key) {
+    const response = await garminFetch(garminTokenPath, 'ApiKey ' + key, 'POST');
+    const token = (await response.text()).trim();
+    if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) throw new GarminError(502);
+    return token;
+  }
+
+  function rememberToken(envelope, token) {
+    const payload = token.split('.')[1].replaceAll('-', '+').replaceAll('_', '/');
+    const claims = JSON.parse(decoder.decode(fromBase64(payload)));
+    cachedToken = {envelope, token, expires: Math.min(claims.exp * 1000, Date.now() + dayMs)};
+  }
+
+  async function getDays(token, start, end) {
+    const headers = 'Bearer ' + token;
+    const [steps, sleep] = await Promise.all([
+      garminFetch('/usersummary-service/stats/steps/daily/' + start + '/' + end, headers).then(response => response.json()),
+      garminFetch('/sleep-service/sleep/dailySleepSummariesByDate?' + new URLSearchParams({startDate: start, endDate: end}), headers).then(response => response.json()),
+    ]);
+    const days = new Map();
+    function record(entries, field, output) {
+      if (!Array.isArray(entries)) throw new GarminError(502);
+      for (const row of entries) {
+        const date = row?.calendarDate;
+        const value = row?.[field];
+        if (!Number.isFinite(garminDate(date)) || date < start || date > end || !Number.isSafeInteger(value) || value < 0) continue;
+        if (!days.has(date)) days.set(date, {date});
+        days.get(date)[output] = value;
+      }
+    }
+    record(steps, 'totalSteps', 'steps');
+    record(sleep, 'sleepTimeSeconds', 'sleepSeconds');
+    return [...days.values()].sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  return async (request, env, user, url) => {
+    if (!['GET', 'PUT', 'DELETE'].includes(request.method)) return json({error: 'Method not allowed'}, 405);
+    if (request.method !== 'GET' && (request.headers.get('Origin') !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site')) {
+      return json({error: 'Invalid origin'}, 403);
+    }
+    try {
+      if (request.method === 'DELETE') {
+        await env.DB.prepare('DELETE FROM garmin_connections WHERE user_id = ? RETURNING user_id').bind(user).first();
+        cachedToken = undefined;
+        return json({connected: false});
+      }
+
+      const secret = env.GARMIN_KEY_ENCRYPTION_KEY;
+      if (!/^[a-f0-9]{64}$/i.test(secret ?? '')) return json({error: 'Garmin setup is temporarily unavailable.'}, 503);
+      const encryptionKey = () => crypto.subtle.importKey('raw', Uint8Array.from(secret.match(/../g), value => parseInt(value, 16)), 'AES-GCM', false, ['encrypt', 'decrypt']);
+      const algorithm = iv => ({name: 'AES-GCM', iv, additionalData: encoder.encode(user)});
+      if (request.method === 'PUT') {
+        if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') return json({error: 'Invalid request'}, 415);
+        // Read only a bounded amount even when Content-Length is absent.
+        const reader = request.body?.getReader();
+        let body = '';
+        if (!reader) return json({error: 'Enter a Garmin Personal API key.'}, 400);
+        for (;;) {
+          const {value, done} = await reader.read();
+          if (done) break;
+          if (body.length + value.byteLength > 4096) {
+            await reader.cancel();
+            return json({error: 'The key is too large.'}, 413);
+          }
+          body += decoder.decode(value);
+        }
+        let key;
+        try { key = JSON.parse(body)?.key; } catch { /* Report an invalid key below. */ }
+        if (typeof key !== 'string' || !/^[!-~]{1,2048}$/.test(key)) return json({error: 'Enter a Garmin Personal API key.'}, 400);
+        const token = await getToken(key);
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const encrypted = await crypto.subtle.encrypt(algorithm(iv), await encryptionKey(), encoder.encode(key));
+        const envelope = base64(iv) + '.' + base64(new Uint8Array(encrypted));
+        rememberToken(envelope, token);
+        await env.DB.prepare('INSERT INTO garmin_connections (user_id, encrypted_key) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET encrypted_key = excluded.encrypted_key RETURNING user_id').bind(user, envelope).first();
+        return json({connected: true});
+      }
+
+      const start = url.searchParams.get('start');
+      const end = url.searchParams.get('end');
+      const length = (garminDate(end) - garminDate(start)) / dayMs + 1;
+      if (!(length >= 1 && length <= 28)) return json({error: 'Choose a date range of up to 28 days.'}, 400);
+      const row = await env.DB.prepare('SELECT encrypted_key FROM garmin_connections WHERE user_id = ?').bind(user).first();
+      if (!row) return json({connected: false});
+
+      const envelope = row.encrypted_key;
+      const refreshToken = async () => {
+        const [iv, encrypted] = envelope.split('.').map(fromBase64);
+        const bytes = await crypto.subtle.decrypt(algorithm(iv), await encryptionKey(), encrypted);
+        const token = await getToken(decoder.decode(bytes));
+        rememberToken(envelope, token);
+        return token;
+      };
+      const reusable = cachedToken?.envelope === envelope && cachedToken.expires > Date.now() + 60_000;
+      const token = reusable ? cachedToken.token : await refreshToken();
+      let days;
+      try {
+        days = await getDays(token, start, end);
+      } catch (error) {
+        if (!reusable || ![401, 403].includes(error.status)) throw error;
+        days = await getDays(await refreshToken(), start, end);
+      }
+      return json({connected: true, days, syncedAt: new Date().toISOString()});
+    } catch (error) {
+      if (error instanceof GarminError && [400, 401, 403].includes(error.status)) {
+        return json({error: 'Garmin could not authorize this key. Check that it is active in Garmin Connect.', ...(request.method === 'GET' && {connected: true, reconnect: true})}, 422);
+      }
+      const busy = error instanceof GarminError && error.status === 429;
+      return json({error: busy ? 'Garmin is busy. Try syncing again in a minute.' : 'Could not reach Garmin right now. Try again.'}, busy ? 429 : 502);
+    }
+  };
+}
+
+export function createHostedHandler(assets, fetchGarmin = fetch) {
+  const handleGarmin = createGarminHandler(fetchGarmin);
   return {
     async fetch(request, env) {
-      const {pathname} = new URL(request.url);
+      const url = new URL(request.url);
+      const {pathname} = url;
       // Sites' authenticated ingress supplies this stable ID and enforces the private audience.
       const user = request.headers.get('oai-authenticated-user-id');
       if (!user) return json({error: 'Sign-in required'}, 401);
+
+      if (pathname === '/api/garmin') return handleGarmin(request, env, user, url);
 
       if (pathname === '/api/planner') {
         if (request.method === 'GET') return json(await readPlanner(env.DB, user));

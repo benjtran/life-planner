@@ -51,12 +51,13 @@
   let toastTimer;
   const sync = {code: '', host: false, busy: false};
   let revision = saved?.revision ?? -1;
-  const sections = {calendar: 'Calendar', tasks: 'Tasks', training: 'Training'};
+  const sections = {calendar: 'Calendar', tasks: 'Tasks', training: 'Training', health: 'Health'};
   const icons = {
     mark: '<circle cx="12" cy="12" r="2.5"/><path d="M8 5H7a2 2 0 0 0-2 2v1M19 8V7a2 2 0 0 0-2-2h-1M16 19h1a2 2 0 0 0 2-2v-1M5 16v1a2 2 0 0 0 2 2h1"/>',
     calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-14 5h2m3 0h2m3 0h1"/>',
     tasks: '<path d="m3 7 2 2 3-4m-5 9 2 2 3-4m3-5h10m-10 7h10m-10 5h10"/>',
     training: '<path d="M3 10v4m3-7v10m12-10v10m3-7v4m-15-2h12"/>',
+    health: '<path d="M20.8 5.9a4.6 4.6 0 0 0-6.5 0L12 8.2 9.7 5.9a4.6 4.6 0 0 0-6.5 6.5l8.8 8.1 8.8-8.1a4.6 4.6 0 0 0 0-6.5Z"/><path d="M3 12h5l1.5-2.5 2.5 5 1.5-2.5H21"/>',
     plus: '<path d="M12 5v14M5 12h14"/>'
   };
   const icon = (name) => `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24">${icons[name]}</svg>`;
@@ -110,6 +111,12 @@
           trainingTabs.style.setProperty('--active-tab', index);
         }
       });
+    }
+    if (section === 'health') {
+      if (!$('view').querySelector('.health-view')) {
+        window.DaymarkHealth.mount($('view'), {hosted, today: dateKey(new Date()), addDays, mondayOf, pretty, esc});
+      }
+      return;
     }
     const weekStart = mondayOf(date);
     const allItems = section === 'tasks' && taskScope === 'all' ? [...state.tasks.map(manualTask), ...Array.from({length: 7}, (_, offset) => activitiesFor(state, addDays(weekStart, offset), today)).flat()] : [];
