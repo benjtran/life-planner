@@ -41,7 +41,8 @@ function createGarminHandler(fetchGarmin) {
   async function garminFetch(path, authorization, method = 'GET') {
     const response = await fetchGarmin(garminBase + path, {
       method, headers: {Authorization: authorization},
-      redirect: 'error', signal: AbortSignal.timeout(10_000),
+      // Workers support manual redirects. Reject the resulting 3xx without sending credentials to the destination.
+      redirect: 'manual', signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) throw new GarminError(response.status);
     return response;

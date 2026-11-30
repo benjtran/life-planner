@@ -52,9 +52,12 @@ test('Garmin is private per account and returns only the requested daily metrics
   const garminWorker = createHostedHandler({}, async (url, {headers, method, redirect}) => {
     const {origin, pathname, searchParams} = new URL(url);
     assert.equal(origin, 'https://personal.connectapi.garmin.com');
-    assert.equal(redirect, 'error');
+    assert.equal(redirect, 'manual');
     upstream.push(pathname);
     if (method === 'POST') {
+      if (headers.Authorization === 'ApiKey redirect-test-key') {
+        return new Response(null, {status: 302, headers: {Location: 'https://redirect.example/'}});
+      }
       return headers.Authorization === 'ApiKey ' + key ? new Response(token) : new Response(null, {status: 401});
     }
     assert.equal(headers.Authorization, 'Bearer ' + token);
@@ -80,6 +83,9 @@ test('Garmin is private per account and returns only the requested daily metrics
   assert.equal((await get('owner', '/api/garmin?start=2026-11-31&end=2026-12-01')).status, 400);
   assert.deepEqual(await (await get('owner')).json(), {connected: false});
   assert.equal(upstream.length, 0);
+  assert.equal((await connect('owner', 'https://daymark.example', 'redirect-test-key')).status, 502);
+  assert.equal(upstream.length, 1);
+  assert.deepEqual(await (await get('owner')).json(), {connected: false});
 
   const connected = await connect('owner', 'https://daymark.example');
   assert.equal(connected.status, 200);
