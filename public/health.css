@@ -25,6 +25,17 @@
 .health-setup, .health-panel, .health-stat { padding: clamp(14px, 2vw, 22px); }
 .health-setup summary { cursor: pointer; font-weight: 650; }
 .health-setup summary:focus-visible { outline: 2px solid var(--accent-hover); outline-offset: 3px; }
+.health-connection-footer { padding: 0 2px; }
+.health-connection-footer summary {
+  width: fit-content;
+  min-height: 44px;
+  padding: 12px 0;
+  color: var(--muted);
+  font-size: .875rem;
+  font-weight: 500;
+}
+.health-connection-footer summary:hover span { text-decoration: underline; }
+.health-connection-footer .health-setup-body { margin-top: 4px; }
 .health-setup-body { margin-top: 12px; max-width: 58ch; }
 .health-setup-body > button { justify-self: start; }
 .health-key-form { align-items: end; }

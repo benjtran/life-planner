@@ -30,17 +30,6 @@
         <p id="health-status" role="status" class="muted">Checking Garmin connection…</p>
         <button type="button" class="btn" id="health-sync" hidden>Sync now</button>
       </div>
-      <details class="panel health-setup" id="health-connection" hidden>
-        <summary id="health-connection-title">Connect Garmin</summary>
-        <div class="health-setup-body">
-          <p>Create a key in <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener noreferrer">Garmin Connect</a> and enter it here to show your steps and sleep in lifesolver.</p>
-          <form id="health-key-form" class="health-key-form" autocomplete="off">
-            <label>Personal API key<input id="health-key" type="password" required maxlength="2048" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-            <button id="health-connect" class="btn primary" type="submit">Connect Garmin</button>
-          </form>
-          <button type="button" class="btn danger-text" id="health-disconnect" hidden>Disconnect Garmin</button>
-        </div>
-      </details>
       <div class="health-content" id="health-content" hidden>
         <div class="health-toolbar">
           <div class="view-switcher segmented" role="group" aria-label="Health view">
@@ -66,6 +55,18 @@
           <div id="health-data"></div>
         </section>
       </div>
+      <details class="panel health-setup" id="health-connection" hidden>
+        <summary id="health-connection-title"><span>Connect Garmin</span></summary>
+        <div class="health-setup-body">
+          <p>Create a key in <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener noreferrer">Garmin Connect</a> and enter it here to show your steps and sleep in lifesolver.</p>
+          <form id="health-key-form" class="health-key-form" autocomplete="off">
+            <label>Personal API key<input id="health-key" type="password" required maxlength="2048" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+            <button id="health-connect" class="btn primary" type="submit">Connect Garmin</button>
+          </form>
+          <button type="button" class="btn danger-text" id="health-disconnect" hidden>Disconnect Garmin</button>
+          <p id="health-connection-error" class="danger-text" role="alert" hidden></p>
+        </div>
+      </details>
     </div>`;
     const root = view.firstElementChild;
     const get = name => root.querySelector('#health-' + name);
@@ -78,6 +79,7 @@
     let displayDays = new Map();
     let syncedAt = '';
     let error = '';
+    let connectionError = '';
     let controller;
     let loading = false;
     let changingKey = false;
@@ -98,7 +100,12 @@
       get('sync').hidden = connected === false;
       get('sync').disabled = loading || changingKey;
       get('connection').hidden = connected === null;
-      get('connection-title').textContent = connected ? 'Manage Garmin connection' : 'Connect Garmin';
+      const showAsFooter = connected && !reconnect;
+      get('connection').classList.toggle('panel', !showAsFooter);
+      get('connection').classList.toggle('health-connection-footer', Boolean(showAsFooter));
+      get('connection-title').firstElementChild.textContent = connected ? 'Manage Garmin connection' : 'Connect Garmin';
+      get('connection-error').textContent = connectionError;
+      get('connection-error').hidden = !connectionError;
       get('connect').textContent = connected ? 'Replace key' : 'Connect Garmin';
       get('key').disabled = changingKey;
       get('connect').disabled = changingKey;
@@ -203,8 +210,10 @@
 
     async function setConnection(method, key) {
       if (changingKey) return;
+      const startingConnection = !connected || reconnect;
       changingKey = true;
       error = '';
+      connectionError = '';
       controller?.abort();
       loading = false;
       draw();
@@ -214,7 +223,7 @@
         const data = await response.json();
         if (!root.isConnected) return;
         if (!response.ok) {
-          error = data.error || 'Could not update the Garmin connection.';
+          connectionError = data.error || 'Could not update the Garmin connection.';
           return;
         }
         connected = data.connected;
@@ -225,12 +234,13 @@
         get('connection').open = !connected;
         if (connected) load({clear: true});
       } catch {
-        error = 'Could not update the Garmin connection.';
+        connectionError = 'Could not update the Garmin connection.';
       } finally {
         if (root.isConnected) {
           changingKey = false;
           draw();
-          if (error || !connected) get('key').focus();
+          if (connectionError || !connected) get('key').focus();
+          else if (startingConnection) get('week').focus();
           else get('connection-title').focus();
         }
       }
