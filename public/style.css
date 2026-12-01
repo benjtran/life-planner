@@ -8,18 +8,18 @@
 
 :root {
   color-scheme: light;
-  --canvas: #dcdcdc;
-  --chrome: #e9e9e9;
-  --panel: #f6f6f6;
-  --raised: #ededed;
+  --canvas: #e3dfd5;
+  --chrome: #ede9df;
+  --panel: #f8f5ed;
+  --raised: #f0ece2;
   --ink: #141414;
   --muted: #565656;
-  --line: #bdbdbd;
-  --control-border: #707070;
+  --line: #c4bfb4;
+  --control-border: #726c62;
   --accent: #333333;
   --accent-ink: #ffffff;
   --accent-hover: #474747;
-  --soft: #d4d4d4;
+  --soft: #dad5ca;
   --danger-ink: #86264a;
   --radius: 12px;
   --control-radius: 7px;
@@ -90,6 +90,9 @@ a { color: var(--accent); }
 .theme-toggle[aria-pressed="true"] .theme-disc { transform: scale(1.6); }
 .theme-toggle[aria-pressed="true"] .theme-cutout { transform: translate(-8px, 8px); }
 .theme-toggle[aria-pressed="true"] .theme-rays { transform: rotate(28deg) scale(.5); opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-group(root) { animation-duration: 280ms; }
+}
 @media (prefers-reduced-motion: reduce) {
   .theme-icon :is(.theme-disc, .theme-cutout, .theme-rays) { transition: none; }
 }
