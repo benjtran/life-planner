@@ -77,7 +77,6 @@
 
 .health-goal-key { display: flex; align-items: center; gap: 7px; margin-top: 6px; font-size: .875rem; }
 .health-goal-key::before { content: ""; flex: 0 0 20px; border-block-start: 1px dashed var(--muted); }
-.health-goal-key strong { color: var(--ink); font-weight: 680; }
 .health-outcome-key { display: flex; flex-wrap: wrap; gap: 5px 14px; margin-top: 12px; font-size: .875rem; }
 .health-outcome-key > span { display: inline-flex; align-items: center; gap: 5px; }
 .health-goal-mark {
@@ -99,13 +98,12 @@
   --plot-height: clamp(120px, 19vw, 170px);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  padding-top: 32px;
+  padding-top: 36px;
   font-variant-numeric: tabular-nums;
 }
 
 .health-chart-grid, .health-chart-bars { grid-area: 1 / 1; }
 .health-chart-grid {
-  position: relative;
   display: grid;
   grid-template-rows: repeat(4, 1fr) 0;
   height: var(--plot-height);
@@ -115,18 +113,6 @@
 
 .health-axis-tick { display: grid; grid-template-columns: var(--axis-width) minmax(0, 1fr); align-items: center; align-self: start; transform: translateY(-50%); }
 .health-axis-tick::after { content: ""; border-top: 1px solid var(--line); }
-.health-axis-tick.is-near-goal > span { visibility: hidden; }
-.health-axis-goal {
-  position: absolute;
-  inset-inline-start: 0;
-  translate: 0 50%;
-  padding: 2px 4px;
-  border-radius: 4px;
-  background: var(--soft);
-  color: var(--ink);
-  font-weight: 700;
-  line-height: 1;
-}
 
 .health-chart-bars {
   --day-gap: clamp(3px, 1vw, 12px);
@@ -191,7 +177,7 @@
 }
 .health-bar.is-missing { height: 1px; background: none; border-top: 1px dashed var(--control-border); }
 .health-goal-line, .health-goal-join { position: absolute; pointer-events: none; filter: drop-shadow(0 1px var(--panel)); }
-.health-goal-line { inset-inline: 0; border-block-start: 1px dashed var(--muted); transform: translateY(.5px); }
+.health-goal-line { inset-inline: 0; bottom: var(--goal-height); border-block-start: 1px dashed var(--muted); transform: translateY(.5px); }
 .health-day[aria-pressed="true"] .health-goal-line { border-color: var(--ink); }
 .health-goal-line.has-previous { inset-inline-start: calc(var(--day-gap) / -2); }
 .health-goal-line.has-next { inset-inline-end: calc(var(--day-gap) / -2); }
@@ -212,6 +198,25 @@
 }
 .health-bar-label > span { background: var(--panel); }
 
+.health-goal-value {
+  --value-clearance: 1.35rem;
+  display: none;
+  position: absolute;
+  inset-inline: 0;
+  top: min(calc(100% - var(--goal-height) + 3px), calc(100% - var(--value-clearance)));
+  justify-content: center;
+  color: var(--ink);
+  font-size: .6875rem;
+  font-weight: 650;
+  line-height: 1.14;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.health-goal-value > span { min-width: 0; padding: 2px 1px; border-radius: 3px; background: var(--chrome); }
+.health-goal-value.is-above { top: auto; bottom: max(calc(var(--goal-height) + 3px), calc(var(--bar-size) + var(--value-clearance))); }
+.health-goal-value.is-offset { top: calc(100% - var(--bar-size) + 2px); }
+.health-day[aria-pressed="true"] .health-goal-value { display: flex; }
+
 .health-day[aria-pressed="true"] .health-bar:not(.is-missing) { background-color: var(--bar-active); }
 .health-day[aria-pressed="true"] .health-bar-label { font-weight: 760; }
 .health-weekday { display: grid; place-items: center; color: var(--muted); font-size: .8rem; }
@@ -229,6 +234,7 @@
   .health-chart { --axis-width: 2.4rem; }
   .health-chart-bars { --day-gap: 2px; }
   .health-chart-grid, .health-bar-label { font-size: .6875rem; }
+  .health-goal-value { --value-clearance: 1.8rem; }
   .steps-chart .health-bar-label { letter-spacing: -.025em; }
   .health-weekday { font-size: .75rem; }
 }

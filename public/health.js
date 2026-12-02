@@ -141,24 +141,9 @@
         chart.querySelectorAll('[data-health-day]').forEach((button, index) => {
           const active = button.dataset.healthDay === date;
           button.setAttribute('aria-pressed', String(active));
-          if (active) {
-            chart.style.setProperty('--selected-day', index);
-            labelGoal(chart.previousElementSibling, button.querySelector('.health-goal-line')?.style.bottom);
-          }
+          if (active) chart.style.setProperty('--selected-day', index);
         });
       }
-    }
-
-    function labelGoal(axis, position) {
-      const label = axis.querySelector('.health-axis-goal');
-      if (!label) return;
-      label.hidden = !position;
-      label.style.bottom = position ?? '';
-      const level = Number.parseFloat(position);
-      // Keep regular tick numbers out of the goal label's space without removing their gridlines.
-      axis.querySelectorAll('.health-axis-tick').forEach((tick, index) => {
-        tick.classList.toggle('is-near-goal', Math.abs(level - (100 - index * 25)) < 13);
-      });
     }
 
     function goalStatus(value, goal) {
@@ -168,12 +153,18 @@
 
     function showGoal(stat, value, goal, format) {
       const element = get(stat + '-goal');
-      const chartGoal = get(stat + '-chart-goal');
-      if (chartGoal) chartGoal.textContent = goal > 0 ? format(goal) : 'Unavailable for this day';
       element.hidden = !(goal > 0);
       if (element.hidden) return;
       const status = goalStatus(value, goal);
       element.textContent = (status ? status + ' · ' : 'Goal · ') + format(goal);
+    }
+
+    function goalLabelPosition(value, goal, limit) {
+      // Allow two lines for bar values on narrow screens, leaving room at the top and baseline.
+      const measured = value ?? 0;
+      if (Math.max(measured, goal) <= limit / 4) return ' is-above';
+      if (measured >= goal || goal - measured >= limit * .38) return '';
+      return goal < limit * .82 ? ' is-above' : ' is-offset';
     }
 
     function goalMark(status) {
@@ -207,11 +198,10 @@
       const percent = value => (100 * value / limit) + '%';
       const goals = days.map(day => day[goalMetric]);
       const hasGoals = goals.some(goal => goal > 0);
-      const legend = hasGoals ? `<p class="health-goal-key muted">${goalLabel} <strong id="health-${unit}-chart-goal"></strong></p>` : '';
+      const legend = hasGoals ? `<p class="health-goal-key muted">${goalLabel}</p>` : '';
       return `${legend}<div class="health-chart">
         <div class="health-chart-grid" aria-hidden="true">
           ${[4, 3, 2, 1, 0].map(mark => `<div class="health-axis-tick"><span>${formatTick(mark * increment)}</span></div>`).join('')}
-          ${hasGoals ? '<span class="health-axis-goal" hidden>Goal</span>' : ''}
         </div>
         <div class="health-chart-bars${hasGoals ? ' has-goals' : ''}">${days.map((day, index) => {
           const {date} = day;
@@ -222,14 +212,16 @@
           const description = available ? label + ' ' + unit : 'no ' + unit + ' data';
           const goal = goals[index];
           const status = goal > 0 ? goalStatus(value, goal) : '';
-          const goalDescription = goal > 0 ? `, ${goalLabel} ${formatValue(goal)}${status ? ', ' + status : ''}` : '';
+          const goalValue = formatValue(goal);
+          const goalDescription = goal > 0 ? `, ${goalLabel} ${goalValue}${status ? ', ' + status : ''}` : '';
           const previousGoal = goals[index - 1];
           const nextGoal = goals[index + 1];
           const goalLine = goal > 0 ? `
-            <span class="health-goal-line${previousGoal > 0 ? ' has-previous' : ''}${nextGoal > 0 ? ' has-next' : ''}" style="bottom:${percent(goal)}" aria-hidden="true"></span>
+            <span class="health-goal-line${previousGoal > 0 ? ' has-previous' : ''}${nextGoal > 0 ? ' has-next' : ''}" aria-hidden="true"></span>
+            <span class="health-goal-value${goalLabelPosition(value, goal, limit)}" aria-hidden="true"><span>${goalValue.split(' ').join('<wbr> ')}</span></span>
             ${nextGoal > 0 && goal !== nextGoal ? `<span class="health-goal-join" style="bottom:${percent(Math.min(goal, nextGoal))}; height:${percent(Math.abs(goal - nextGoal))}" aria-hidden="true"></span>` : ''}` : '';
           return `<button type="button" class="health-day" aria-label="${esc(pretty(date) + ', ' + description + goalDescription)}" data-health-day="${date}">
-            <span class="health-day-plot" style="--bar-height:${height}">
+            <span class="health-day-plot" style="--bar-height:${height};${goal > 0 ? '--goal-height:' + percent(goal) : ''}">
               <span class="health-bar${available ? '' : ' is-missing'}"></span>
               ${goalLine}
               <span class="health-bar-label" aria-hidden="true">${label.split(' ').map(part => `<span>${part}</span>`).join('')}</span>
