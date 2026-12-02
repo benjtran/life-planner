@@ -41,8 +41,8 @@
           <label class="health-jump">Jump to date <input type="date" id="health-date" max="${today}" value="${today}" required></label>
         </div>
         <section id="health-summary" class="health-summary" aria-label="Selected day">
-          <div class="panel health-stat"><h2 id="health-steps-title">Today’s steps</h2><p id="health-steps">—</p></div>
-          <div class="panel health-stat"><h2 id="health-sleep-title">Last night’s sleep</h2><p id="health-sleep">—</p></div>
+          <div class="panel health-stat"><h2 id="health-steps-title">Today’s steps</h2><p id="health-steps">—</p><p class="health-stat-goal" id="health-steps-goal" hidden></p></div>
+          <div class="panel health-stat"><h2 id="health-sleep-title">Last night’s sleep</h2><p id="health-sleep">—</p><p class="health-stat-goal" id="health-sleep-goal" hidden></p></div>
         </section>
         <section class="panel health-panel" aria-labelledby="health-chart-title">
           <div class="health-panel-header">
@@ -135,6 +135,8 @@
       get('sleep-title').textContent = date === today ? 'Last night’s sleep' : 'Sleep ending · ' + pretty(date);
       get('steps').textContent = stepCount(day?.steps);
       get('sleep').textContent = duration(day?.sleepSeconds);
+      showGoal('steps', day?.steps, day?.stepGoal, stepCount);
+      showGoal('sleep', day?.sleepSeconds, day?.sleepGoalSeconds, duration);
       for (const chart of get('data').querySelectorAll('.health-chart-bars')) {
         chart.querySelectorAll('[data-health-day]').forEach((button, index) => {
           const active = button.dataset.healthDay === date;
@@ -144,38 +146,64 @@
       }
     }
 
+    function goalStatus(value, goal) {
+      if (!Number.isSafeInteger(value)) return '';
+      return value >= goal ? 'Goal met' : 'Below goal';
+    }
+
+    function showGoal(stat, value, goal, format) {
+      const element = get(stat + '-goal');
+      element.hidden = !(goal > 0);
+      if (element.hidden) return;
+      const status = goalStatus(value, goal);
+      element.textContent = (status ? status + ' · ' : 'Goal · ') + format(goal);
+    }
+
     function drawWeek(start) {
       const dates = Array.from({length: 7}, (_, index) => addDays(start, index));
       const days = dates.map(date => ({date, ...displayDays.get(date)}));
-      const stepsIncrement = axisStep(days.map(day => day.steps ?? 0));
-      const sleepIncrementHours = Math.max(3, Math.ceil(Math.max(...days.map(day => day.sleepSeconds ?? 0)) / (4 * secondsPerHour)));
+      const stepsIncrement = axisStep(days.flatMap(day => [day.steps ?? 0, day.stepGoal ?? 0]));
+      const maxSleep = Math.max(...days.flatMap(day => [day.sleepSeconds ?? 0, day.sleepGoalSeconds ?? 0]));
+      const sleepIncrementHours = Math.max(3, Math.ceil(maxSleep / (4 * secondsPerHour)));
       get('data').innerHTML = `
         <section class="health-chart-section steps-chart" aria-labelledby="health-steps-chart-title">
           <h3 id="health-steps-chart-title"><span class="health-chart-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 14c3.5 0 5-2.5 6-6l3 1 2 5h3a3 3 0 0 1 3 3v2H3v-3a2 2 0 0 1 1-2Zm-1 3h18m-10-5 2-1m0 3 2-1"/></svg></span>Steps</h3>
-          ${drawBars(days, 'steps', stepsIncrement, stepCount, number.format, 'steps')}
+          ${drawBars(days, {metric: 'steps', goalMetric: 'stepGoal', increment: stepsIncrement, formatValue: stepCount, formatTick: number.format, unit: 'steps', goalLabel: 'Garmin step goal'})}
         </section>
         <section class="health-chart-section sleep-chart" aria-labelledby="health-sleep-chart-title">
           <h3 id="health-sleep-chart-title"><span class="health-chart-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20.9 13.3A9 9 0 1 1 10.7 3.1 7.2 7.2 0 0 0 20.9 13.3Z"/></svg></span>Sleep duration</h3>
-          ${drawBars(days, 'sleepSeconds', sleepIncrementHours * secondsPerHour, duration, seconds => seconds / secondsPerHour + 'h', 'sleep')}
+          ${drawBars(days, {metric: 'sleepSeconds', goalMetric: 'sleepGoalSeconds', increment: sleepIncrementHours * secondsPerHour, formatValue: duration, formatTick: seconds => seconds / secondsPerHour + 'h', unit: 'sleep', goalLabel: 'Garmin Sleep Coach goal'})}
         </section>
         <p class="health-chart-note muted">${loading && !displayDays.size ? 'Loading steps and sleep…' : 'Sleep is shown on the day it ended.'}</p>`;
       selectDay(selected);
     }
 
-    function drawBars(days, metric, increment, formatValue, formatTick, unit) {
+    function drawBars(days, {metric, goalMetric, increment, formatValue, formatTick, unit, goalLabel}) {
       const limit = increment * 4;
-      return `<div class="health-chart">
+      const percent = value => (100 * value / limit) + '%';
+      const goals = days.map(day => day[goalMetric]);
+      const legend = goals.some(goal => goal > 0) ? `<p class="health-goal-key muted">${goalLabel}</p>` : '';
+      return `${legend}<div class="health-chart">
         <div class="health-chart-grid" aria-hidden="true">${[4, 3, 2, 1, 0].map(mark => `<span>${formatTick(mark * increment)}</span>`).join('')}</div>
-        <div class="health-chart-bars">${days.map(day => {
+        <div class="health-chart-bars">${days.map((day, index) => {
           const {date} = day;
           const value = day[metric];
           const label = formatValue(value);
           const available = Number.isSafeInteger(value);
-          const height = available ? (value / limit) * 100 : 0;
+          const height = percent(available ? value : 0);
           const description = available ? label + ' ' + unit : 'no ' + unit + ' data';
-          return `<button type="button" class="health-day" aria-label="${esc(pretty(date) + ', ' + description)}" data-health-day="${date}">
-            <span class="health-day-plot" style="--bar-height:${height}%">
+          const goal = goals[index];
+          const status = goal > 0 ? goalStatus(value, goal) : '';
+          const goalDescription = goal > 0 ? `, ${goalLabel} ${formatValue(goal)}${status ? ', ' + status : ''}` : '';
+          const previousGoal = goals[index - 1];
+          const nextGoal = goals[index + 1];
+          const goalLine = goal > 0 ? `
+            <span class="health-goal-line${previousGoal > 0 ? ' has-previous' : ''}${nextGoal > 0 ? ' has-next' : ''}" style="bottom:${percent(goal)}" aria-hidden="true"></span>
+            ${nextGoal > 0 && goal !== nextGoal ? `<span class="health-goal-join" style="bottom:${percent(Math.min(goal, nextGoal))}; height:${percent(Math.abs(goal - nextGoal))}" aria-hidden="true"></span>` : ''}` : '';
+          return `<button type="button" class="health-day" aria-label="${esc(pretty(date) + ', ' + description + goalDescription)}" data-health-day="${date}">
+            <span class="health-day-plot" style="--bar-height:${height}">
               <span class="health-bar${available ? '' : ' is-missing'}"></span>
+              ${goalLine}
               <span class="health-bar-label" aria-hidden="true">${label.split(' ').map(part => `<span>${part}</span>`).join('')}</span>
             </span>
             <span class="health-weekday" aria-hidden="true">${dayName.format(localDate(date))}</span>
@@ -185,7 +213,9 @@
     }
 
     function drawHistory(start, end) {
-      const days = [...displayDays.values()].filter(day => day.date >= start && day.date <= end).reverse();
+      const days = [...displayDays.values()].filter(day =>
+        day.date >= start && day.date <= end && (day.steps !== undefined || day.sleepSeconds !== undefined)
+      ).reverse();
       get('data').innerHTML = days.length ? `<table class="health-history">
         <thead><tr><th scope="col">Date</th><th scope="col">Steps</th><th scope="col">Sleep</th></tr></thead>
         <tbody>${days.map(day => `<tr><th scope="row">${esc(pretty(day.date))}</th><td>${stepCount(day.steps)}</td><td>${duration(day.sleepSeconds)}</td></tr>`).join('')}</tbody>

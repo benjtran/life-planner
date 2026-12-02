@@ -63,13 +63,17 @@ test('Garmin is private per account and returns only the requested daily metrics
     assert.equal(headers.Authorization, 'Bearer ' + token);
     if (pathname.endsWith('/2026-11-23/2026-11-28')) return Response.json([
       {calendarDate: '2026-11-23', totalSteps: 0, stepGoal: 50},
-      {calendarDate: '2026-11-28', totalSteps: 4567, totalDistance: 3000},
+      {calendarDate: '2026-11-24', stepGoal: 6250},
+      {calendarDate: '2026-11-28', totalSteps: 4567, totalDistance: 3000, stepGoal: 0},
       {calendarDate: '2026-11-29', totalSteps: 333},
     ]);
     assert.equal(pathname, '/sleep-service/sleep/dailySleepSummariesByDate');
     assert.equal(searchParams.get('startDate'), '2026-11-23');
     assert.equal(searchParams.get('endDate'), '2026-11-28');
-    return Response.json([{calendarDate: '2026-11-28', sleepTimeSeconds: 29100, sleepScore: 88, id: 1234}]);
+    return Response.json([
+      {calendarDate: '2026-11-24', sleepNeed: {actual: 0, baseline: 420}, nextSleepNeed: {actual: 460}},
+      {calendarDate: '2026-11-28', sleepTimeSeconds: 29100, sleepNeed: {actual: 470, baseline: 480}, nextSleepNeed: {actual: 510}, sleepScore: 88, id: 1234},
+    ]);
   });
 
   const health = '/api/garmin?start=2026-11-23&end=2026-11-28';
@@ -105,7 +109,11 @@ test('Garmin is private per account and returns only the requested daily metrics
   const stats = await get('owner');
   assert.equal(stats.headers.get('Cache-Control'), 'no-store');
   const payload = await stats.json();
-  assert.deepEqual(payload.days, [{date: '2026-11-23', steps: 0}, {date: '2026-11-28', steps: 4567, sleepSeconds: 29100}]);
+  assert.deepEqual(payload.days, [
+    {date: '2026-11-23', steps: 0, stepGoal: 50},
+    {date: '2026-11-24', stepGoal: 6250},
+    {date: '2026-11-28', steps: 4567, sleepSeconds: 29100, sleepGoalSeconds: 28200},
+  ]);
   assert.ok(Number.isFinite(Date.parse(payload.syncedAt)));
   assert.deepEqual(await (await get('other')).json(), {connected: false});
 

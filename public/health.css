@@ -56,6 +56,7 @@
 .health-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .health-stat h2 { font-size: .875rem; font-weight: 620; color: var(--muted); }
 .health-stat p { font-size: clamp(1.5rem, 4vw, 2.5rem); font-weight: 730; font-variant-numeric: tabular-nums; letter-spacing: -.045em; }
+.health-stat .health-stat-goal { font-size: .875rem; font-weight: 550; letter-spacing: normal; color: var(--muted); }
 .health-panel h2 { font-size: 1.23rem; letter-spacing: -.025em; }
 .health-period-controls { gap: 6px; }
 .health-period-controls .btn { padding-inline: 9px; }
@@ -73,6 +74,9 @@
   color: var(--bar-active);
 }
 .health-chart-icon .icon { width: 20px; height: 20px; }
+
+.health-goal-key { display: flex; align-items: center; gap: 7px; margin-top: 6px; font-size: .875rem; }
+.health-goal-key::before { content: ""; width: 24px; border-block-start: 2px dashed var(--ink); }
 
 .health-chart {
   --axis-width: 3rem;
@@ -152,6 +156,11 @@
   background-image: repeating-linear-gradient(135deg, transparent 0 4px, rgb(255 255 255 / .2) 4px 6px);
 }
 .health-bar.is-missing { height: 1px; background: none; border-top: 1px dashed var(--control-border); }
+.health-goal-line, .health-goal-join { position: absolute; pointer-events: none; filter: drop-shadow(0 1px var(--panel)); }
+.health-goal-line { inset-inline: 0; border-block-start: 2px dashed var(--ink); transform: translateY(1px); }
+.health-goal-line.has-previous { inset-inline-start: calc(var(--day-gap) / -2); }
+.health-goal-line.has-next { inset-inline-end: calc(var(--day-gap) / -2); }
+.health-goal-join { inset-inline-start: calc(100% + var(--day-gap) / 2 - 1px); border-inline-start: 2px dashed var(--ink); }
 .health-bar-label {
   position: absolute;
   inset-inline: 0;
@@ -166,6 +175,7 @@
   overflow-wrap: anywhere;
   pointer-events: none;
 }
+.health-bar-label > span { background: var(--panel); }
 
 .health-day[aria-pressed="true"] .health-bar:not(.is-missing) { background-color: var(--bar-active); }
 .health-day[aria-pressed="true"] .health-bar-label { font-weight: 760; }

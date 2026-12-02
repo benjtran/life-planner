@@ -68,18 +68,25 @@ function createGarminHandler(fetchGarmin) {
       garminFetch('/sleep-service/sleep/dailySleepSummariesByDate?' + new URLSearchParams({startDate: start, endDate: end}), headers).then(response => response.json()),
     ]);
     const days = new Map();
-    function record(entries, field, output) {
+    const positive = value => Number.isSafeInteger(value) && value > 0 ? value : undefined;
+    function record(entries, metrics) {
       if (!Array.isArray(entries)) throw new GarminError(502);
       for (const row of entries) {
         const date = row?.calendarDate;
-        const value = row?.[field];
-        if (!Number.isFinite(garminDate(date)) || date < start || date > end || !Number.isSafeInteger(value) || value < 0) continue;
-        if (!days.has(date)) days.set(date, {date});
-        days.get(date)[output] = value;
+        if (!Number.isFinite(garminDate(date)) || date < start || date > end) continue;
+        for (const [field, value] of Object.entries(metrics(row))) {
+          if (!Number.isSafeInteger(value) || value < 0) continue;
+          if (!days.has(date)) days.set(date, {date});
+          days.get(date)[field] = value;
+        }
       }
     }
-    record(steps, 'totalSteps', 'steps');
-    record(sleep, 'sleepTimeSeconds', 'sleepSeconds');
+    record(steps, row => ({steps: row.totalSteps, stepGoal: positive(row.stepGoal)}));
+    record(sleep, row => ({
+      sleepSeconds: row.sleepTimeSeconds,
+      // Garmin supplies the recommendation for this sleep in minutes.
+      sleepGoalSeconds: positive(row.sleepNeed?.actual) * 60,
+    }));
     return [...days.values()].sort((a, b) => a.date.localeCompare(b.date));
   }
 
