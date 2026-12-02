@@ -114,7 +114,7 @@
     }
     if (section === 'health') {
       if (!$('view').querySelector('.health-view')) {
-        window.DaymarkHealth.mount($('view'), {hosted, today: dateKey(new Date()), addDays, mondayOf, pretty, esc});
+        window.DaymarkHealth.mount($('view'), {hosted, today: dateKey(new Date()), addDays, pretty, esc});
       }
       return;
     }

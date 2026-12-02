@@ -19,7 +19,7 @@
     return [1, 2, 2.5, 5, 10].find(multiplier => multiplier * magnitude >= interval) * magnitude;
   }
 
-  function mount(view, {hosted, today, addDays, mondayOf, pretty, esc}) {
+  function mount(view, {hosted, today, addDays, pretty, esc}) {
     if (!hosted) {
       view.innerHTML = '<section class="health-view panel health-setup"><h2>Garmin Connect</h2><p class="muted">Garmin sync is available in the hosted lifesolver app.</p></section>';
       return;
@@ -33,7 +33,7 @@
       <div class="health-content" id="health-content" hidden>
         <div class="health-toolbar">
           <div class="view-switcher segmented" role="group" aria-label="Health view">
-            <button type="button" id="health-week" aria-pressed="true">Week</button>
+            <button type="button" id="health-week" aria-pressed="true">7 days</button>
             <button type="button" id="health-history" aria-pressed="false">History</button>
             <span class="view-switcher-highlight" aria-hidden="true"></span>
           </div>
@@ -45,7 +45,7 @@
         </section>
         <section class="panel health-panel" aria-labelledby="health-chart-title">
           <div class="health-panel-header">
-            <div><h2 id="health-chart-title">Weekly steps</h2><p id="health-period" class="muted"></p></div>
+            <div><h2 id="health-chart-title">Steps</h2><p id="health-period" class="muted"></p></div>
             <div class="health-period-controls" role="group" aria-label="Browse dates">
               <button type="button" class="btn" id="health-previous">Previous</button>
               <button type="button" class="btn" id="health-current">Today</button>
@@ -74,6 +74,7 @@
     let connected = null;
     let reconnect = false;
     let mode = 'week';
+    let stepsEnd = today;
     let selected = today;
     let historyEnd = today;
     let displayDays = new Map();
@@ -86,8 +87,7 @@
 
     function period() {
       if (mode === 'history') return [addDays(historyEnd, -27), historyEnd];
-      const start = mondayOf(selected);
-      return [start, addDays(start, 6)];
+      return [addDays(stepsEnd, -6), stepsEnd];
     }
 
     function draw() {
@@ -114,13 +114,13 @@
       get('content').hidden = !connected || reconnect;
       get('week').setAttribute('aria-pressed', String(mode === 'week'));
       get('history').setAttribute('aria-pressed', String(mode === 'history'));
-      get('date').value = mode === 'history' ? historyEnd : selected;
+      get('date').value = end;
       get('summary').hidden = mode === 'history';
-      get('chart-title').textContent = mode === 'history' ? 'Daily history' : 'Weekly steps';
+      get('chart-title').textContent = mode === 'history' ? 'Daily history' : 'Steps';
       get('period').textContent = pretty(start) + ' – ' + pretty(end);
       get('next').disabled = end >= today;
-      get('previous').setAttribute('aria-label', mode === 'week' ? 'Previous week' : 'Previous 28 days');
-      get('next').setAttribute('aria-label', mode === 'week' ? 'Next week' : 'Next 28 days');
+      get('previous').setAttribute('aria-label', mode === 'week' ? 'Previous 7 days' : 'Previous 28 days');
+      get('next').setAttribute('aria-label', mode === 'week' ? 'Next 7 days' : 'Next 28 days');
 
       if (!connected || reconnect) return;
       if (mode === 'week') drawWeek(start);
@@ -129,7 +129,6 @@
 
     function selectDay(date) {
       selected = date;
-      get('date').value = date;
       const day = displayDays.get(date);
       get('steps-title').textContent = date === today ? 'Today’s steps' : 'Steps · ' + pretty(date);
       get('sleep-title').textContent = date === today ? 'Last night’s sleep' : 'Sleep ending · ' + pretty(date);
@@ -152,7 +151,7 @@
           const available = Number.isSafeInteger(steps);
           const height = available ? (steps / limit) * 100 : 0;
           const description = available ? label + ' steps' : 'no step data';
-          return `<button type="button" class="health-day" aria-label="${esc(pretty(date) + ', ' + description)}" data-health-day="${date}" ${date > today ? 'disabled' : ''}>
+          return `<button type="button" class="health-day" aria-label="${esc(pretty(date) + ', ' + description)}" data-health-day="${date}">
             <span class="health-day-plot"><span class="health-bar${available ? '' : ' is-missing'}" style="--bar-height:${height}%"><span class="health-bar-label" aria-hidden="true">${label}</span></span></span>
             <span class="health-weekday" aria-hidden="true">${dayName.format(localDate(date))}</span>
           </button>`;
@@ -180,7 +179,7 @@
       draw();
       try {
         const [start, end] = period();
-        const query = new URLSearchParams({start, end: end > today ? today : end});
+        const query = new URLSearchParams({start, end});
         const response = await fetch(endpoint + '?' + query, {signal: task.signal, cache: 'no-store'});
         const data = await response.json();
         if (task.signal.aborted || !root.isConnected) return;
@@ -248,8 +247,8 @@
 
     function showMode(next) {
       if (mode === next) return;
-      if (next === 'history') historyEnd = selected === today ? today : selected;
-      else selected = historyEnd;
+      if (next === 'history') historyEnd = stepsEnd;
+      else if (stepsEnd !== historyEnd) selected = stepsEnd = historyEnd;
       mode = next;
       load({clear: true});
     }
@@ -259,8 +258,8 @@
         const end = addDays(historyEnd, direction * 28);
         historyEnd = end > today ? today : end;
       } else {
-        const date = addDays(selected, direction * 7);
-        selected = date > today ? today : date;
+        const end = addDays(stepsEnd, direction * 7);
+        selected = stepsEnd = end > today ? today : end;
       }
       load({clear: true});
     }
@@ -270,13 +269,13 @@
     get('previous').addEventListener('click', () => browse(-1));
     get('next').addEventListener('click', () => browse(1));
     get('current').addEventListener('click', () => {
-      selected = historyEnd = today;
+      selected = stepsEnd = historyEnd = today;
       load({clear: true});
     });
     get('date').addEventListener('change', event => {
       if (!event.target.validity.valid) return;
       if (mode === 'history') historyEnd = event.target.value;
-      else selected = event.target.value;
+      else selected = stepsEnd = event.target.value;
       load({clear: true});
     });
     get('data').addEventListener('click', event => {
