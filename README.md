@@ -18,7 +18,7 @@ From the hosted address in Safari, select **Share → Add to Home Screen** and t
 
 ## Garmin Connect
 
-Open **Health** on the hosted app and connect with a Garmin Connect Personal API key. Health shows a rolling seven-day steps chart ending today and daily sleep duration. **History** and the date picker let you browse earlier Garmin records.
+Open **Health** on the hosted app and connect with a Garmin Connect Personal API key. Health shows steps and sleep duration in aligned seven-day charts ending today. Select a day in either chart to see both values together. **History** and the date picker let you browse earlier Garmin records.
 
 The hosted Worker requires a Sites secret named `GARMIN_KEY_ENCRYPTION_KEY` with 32 random bytes encoded as 64 hexadecimal characters. Each Garmin key is encrypted and stored for the signed-in account. Keep this secret stable across deployments. Health reads steps and sleep from Garmin on demand and keeps the results out of the planner database. To stop syncing, select **Disconnect Garmin** in Health. Garmin Connect can revoke the key itself.
 

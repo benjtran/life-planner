@@ -6,6 +6,7 @@
   const syncTime = new Intl.DateTimeFormat('en', {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
   const localDate = value => new Date(value + 'T12:00:00');
   const stepCount = value => Number.isSafeInteger(value) ? number.format(value) : '—';
+  const secondsPerHour = 3600;
 
   function duration(seconds) {
     if (!Number.isSafeInteger(seconds)) return '—';
@@ -45,7 +46,7 @@
         </section>
         <section class="panel health-panel" aria-labelledby="health-chart-title">
           <div class="health-panel-header">
-            <div><h2 id="health-chart-title">Steps</h2><p id="health-period" class="muted"></p></div>
+            <div><h2 id="health-chart-title">Steps and sleep</h2><p id="health-period" class="muted"></p></div>
             <div class="health-period-controls" role="group" aria-label="Browse dates">
               <button type="button" class="btn" id="health-previous">Previous</button>
               <button type="button" class="btn" id="health-current">Today</button>
@@ -116,7 +117,7 @@
       get('history').setAttribute('aria-pressed', String(mode === 'history'));
       get('date').value = end;
       get('summary').hidden = mode === 'history';
-      get('chart-title').textContent = mode === 'history' ? 'Daily history' : 'Steps';
+      get('chart-title').textContent = mode === 'history' ? 'Daily history' : 'Steps and sleep';
       get('period').textContent = pretty(start) + ' – ' + pretty(end);
       get('next').disabled = end >= today;
       get('previous').setAttribute('aria-label', mode === 'week' ? 'Previous 7 days' : 'Previous 28 days');
@@ -141,24 +142,39 @@
 
     function drawWeek(start) {
       const dates = Array.from({length: 7}, (_, index) => addDays(start, index));
-      const increment = axisStep(dates.map(date => displayDays.get(date)?.steps ?? 0));
+      const days = dates.map(date => ({date, ...displayDays.get(date)}));
+      const stepsIncrement = axisStep(days.map(day => day.steps ?? 0));
+      const sleepIncrementHours = Math.max(3, Math.ceil(Math.max(...days.map(day => day.sleepSeconds ?? 0)) / (4 * secondsPerHour)));
+      get('data').innerHTML = `
+        <section class="health-chart-section steps-chart" aria-labelledby="health-steps-chart-title">
+          <h3 id="health-steps-chart-title">Steps</h3>
+          ${drawBars(days, 'steps', stepsIncrement, stepCount, number.format, 'steps')}
+        </section>
+        <section class="health-chart-section sleep-chart" aria-labelledby="health-sleep-chart-title">
+          <h3 id="health-sleep-chart-title">Sleep duration</h3>
+          ${drawBars(days, 'sleepSeconds', sleepIncrementHours * secondsPerHour, duration, seconds => seconds / secondsPerHour + 'h', 'sleep')}
+        </section>
+        <p class="health-chart-note muted">${loading && !displayDays.size ? 'Loading steps and sleep…' : 'Sleep is shown on the day it ended.'}</p>`;
+      selectDay(selected);
+    }
+
+    function drawBars(days, metric, increment, formatValue, formatTick, unit) {
       const limit = increment * 4;
-      get('data').innerHTML = `<div class="health-chart">
-        <div class="health-chart-grid" aria-hidden="true">${[4, 3, 2, 1, 0].map(mark => `<span>${number.format(mark * increment)}</span>`).join('')}</div>
-        <div class="health-chart-bars">${dates.map(date => {
-          const steps = displayDays.get(date)?.steps;
-          const label = stepCount(steps);
-          const available = Number.isSafeInteger(steps);
-          const height = available ? (steps / limit) * 100 : 0;
-          const description = available ? label + ' steps' : 'no step data';
+      return `<div class="health-chart">
+        <div class="health-chart-grid" aria-hidden="true">${[4, 3, 2, 1, 0].map(mark => `<span>${formatTick(mark * increment)}</span>`).join('')}</div>
+        <div class="health-chart-bars">${days.map(day => {
+          const {date} = day;
+          const value = day[metric];
+          const label = formatValue(value);
+          const available = Number.isSafeInteger(value);
+          const height = available ? (value / limit) * 100 : 0;
+          const description = available ? label + ' ' + unit : 'no ' + unit + ' data';
           return `<button type="button" class="health-day" aria-label="${esc(pretty(date) + ', ' + description)}" data-health-day="${date}">
             <span class="health-day-plot"><span class="health-bar${available ? '' : ' is-missing'}" style="--bar-height:${height}%"><span class="health-bar-label" aria-hidden="true">${label}</span></span></span>
             <span class="health-weekday" aria-hidden="true">${dayName.format(localDate(date))}</span>
           </button>`;
         }).join('')}</div>
-      </div>
-      <p class="health-chart-note muted">${loading && !displayDays.size ? 'Loading daily steps…' : 'Select a day to see its steps and sleep.'}</p>`;
-      selectDay(selected);
+      </div>`;
     }
 
     function drawHistory(start, end) {
