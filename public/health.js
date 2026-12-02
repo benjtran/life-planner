@@ -147,11 +147,11 @@
       const sleepIncrementHours = Math.max(3, Math.ceil(Math.max(...days.map(day => day.sleepSeconds ?? 0)) / (4 * secondsPerHour)));
       get('data').innerHTML = `
         <section class="health-chart-section steps-chart" aria-labelledby="health-steps-chart-title">
-          <h3 id="health-steps-chart-title">Steps</h3>
+          <h3 id="health-steps-chart-title"><span class="health-chart-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 14c3.5 0 5-2.5 6-6l3 1 2 5h3a3 3 0 0 1 3 3v2H3v-3a2 2 0 0 1 1-2Zm-1 3h18m-10-5 2-1m0 3 2-1"/></svg></span>Steps</h3>
           ${drawBars(days, 'steps', stepsIncrement, stepCount, number.format, 'steps')}
         </section>
         <section class="health-chart-section sleep-chart" aria-labelledby="health-sleep-chart-title">
-          <h3 id="health-sleep-chart-title">Sleep duration</h3>
+          <h3 id="health-sleep-chart-title"><span class="health-chart-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20.9 13.3A9 9 0 1 1 10.7 3.1 7.2 7.2 0 0 0 20.9 13.3Z"/></svg></span>Sleep duration</h3>
           ${drawBars(days, 'sleepSeconds', sleepIncrementHours * secondsPerHour, duration, seconds => seconds / secondsPerHour + 'h', 'sleep')}
         </section>
         <p class="health-chart-note muted">${loading && !displayDays.size ? 'Loading steps and sleep…' : 'Sleep is shown on the day it ended.'}</p>`;
@@ -170,7 +170,10 @@
           const height = available ? (value / limit) * 100 : 0;
           const description = available ? label + ' ' + unit : 'no ' + unit + ' data';
           return `<button type="button" class="health-day" aria-label="${esc(pretty(date) + ', ' + description)}" data-health-day="${date}">
-            <span class="health-day-plot"><span class="health-bar${available ? '' : ' is-missing'}" style="--bar-height:${height}%"><span class="health-bar-label" aria-hidden="true">${label}</span></span></span>
+            <span class="health-day-plot" style="--bar-height:${height}%">
+              <span class="health-bar${available ? '' : ' is-missing'}"></span>
+              <span class="health-bar-label" aria-hidden="true">${label.split(' ').map(part => `<span>${part}</span>`).join('')}</span>
+            </span>
             <span class="health-weekday" aria-hidden="true">${dayName.format(localDate(date))}</span>
           </button>`;
         }).join('')}</div>
