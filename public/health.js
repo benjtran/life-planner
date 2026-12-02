@@ -217,7 +217,7 @@
           const nextGoal = goals[index + 1];
           const goalLine = goal > 0 ? `
             <span class="health-goal-line${previousGoal > 0 ? ' has-previous' : ''}${nextGoal > 0 ? ' has-next' : ''}" aria-hidden="true"></span>
-            <span class="health-goal-value${goalLabelPosition(value, goal, limit)}" aria-hidden="true"><span>${goalValue.split(' ').join('<wbr> ')}</span></span>
+            <span class="health-goal-value${goalLabelPosition(value, goal, limit)}${status === 'Goal met' ? ' is-met' : ''}" aria-hidden="true"><span>${goalValue.split(' ').join('<wbr> ')}</span></span>
             ${nextGoal > 0 && goal !== nextGoal ? `<span class="health-goal-join" style="bottom:${percent(Math.min(goal, nextGoal))}; height:${percent(Math.abs(goal - nextGoal))}" aria-hidden="true"></span>` : ''}` : '';
           return `<button type="button" class="health-day" aria-label="${esc(pretty(date) + ', ' + description + goalDescription)}" data-health-day="${date}">
             <span class="health-day-plot" style="--bar-height:${height};${goal > 0 ? '--goal-height:' + percent(goal) : ''}">

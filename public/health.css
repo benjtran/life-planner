@@ -1,6 +1,7 @@
 .health-view {
   --bar-fill: #407490;
   --bar-active: #24546c;
+  --bar-active-ink: #fff;
   display: grid;
   gap: 16px;
   max-width: 960px;
@@ -9,6 +10,7 @@
 :root[data-theme="dark"] .health-view {
   --bar-fill: #719fb6;
   --bar-active: #b0d4e7;
+  --bar-active-ink: #171717;
 }
 
 .sleep-chart {
@@ -214,6 +216,18 @@
 .health-goal-value.is-above { top: auto; bottom: max(calc(var(--goal-height) + 3px), calc(var(--bar-size) + var(--value-clearance))); }
 .health-goal-value.is-offset { top: calc(100% - var(--bar-size) + 2px); }
 .health-day[aria-pressed="true"] .health-goal-value { display: flex; }
+.health-goal-value.is-met > span { background: transparent; }
+.health-goal-value.is-met:where(:not(.is-above)) { color: var(--bar-active-ink); }
+
+@media (max-width: 820px) {
+  .health-chart:has(.health-chart-bars.has-goals) { padding-top: 3.5rem; }
+  .health-goal-value.is-met {
+    top: auto;
+    bottom: calc(var(--bar-size) + 1.8rem);
+    color: var(--muted);
+  }
+  .health-goal-value.is-met > span { padding: 0; border-bottom: 1px dashed currentColor; border-radius: 0; }
+}
 
 .health-day[aria-pressed="true"] .health-bar:not(.is-missing) { background-color: var(--bar-active); }
 .health-day[aria-pressed="true"] .health-bar-label { font-weight: 760; }
