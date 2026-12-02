@@ -96,15 +96,37 @@
 .health-chart-grid span::after { content: ""; border-top: 1px solid var(--line); }
 
 .health-chart-bars {
+  --day-gap: clamp(3px, 1vw, 12px);
+  --day-label-height: 1.7rem;
+  position: relative;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   margin-inline-start: var(--axis-width);
-  gap: clamp(3px, 1vw, 12px);
+  gap: var(--day-gap);
+}
+
+.health-day-highlight {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-end: 0;
+  inline-size: calc((100% - 6 * var(--day-gap)) / 7);
+  block-size: var(--day-label-height);
+  border-radius: var(--control-radius);
+  background: var(--soft);
+  transform: translateX(calc(var(--selected-day, 0) * (100% + var(--day-gap))));
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .health-day-highlight { transition: transform 190ms cubic-bezier(.2, .75, .3, 1); }
 }
 
 .health-day {
+  position: relative;
+  z-index: 1;
   display: grid;
-  grid-template-rows: var(--plot-height) auto;
+  grid-template-rows: var(--plot-height) var(--day-label-height);
+  row-gap: 5px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -147,8 +169,8 @@
 
 .health-day[aria-pressed="true"] .health-bar:not(.is-missing) { background-color: var(--bar-active); }
 .health-day[aria-pressed="true"] .health-bar-label { font-weight: 760; }
-.health-weekday { margin-top: 5px; padding-block: 4px; color: var(--muted); font-size: .8rem; }
-.health-day[aria-pressed="true"] .health-weekday { border-radius: var(--control-radius); background: var(--soft); color: var(--ink); font-weight: 730; }
+.health-weekday { display: grid; place-items: center; color: var(--muted); font-size: .8rem; }
+.health-day[aria-pressed="true"] .health-weekday { color: var(--ink); font-weight: 730; }
 .health-chart-note { font-size: .875rem; margin-top: 10px; }
 
 .health-history { margin-top: 12px; width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -160,7 +182,7 @@
 @media (max-width: 520px) {
   .health-summary { gap: 8px; }
   .health-chart { --axis-width: 2.4rem; }
-  .health-chart-bars { gap: 2px; }
+  .health-chart-bars { --day-gap: 2px; }
   .health-chart-grid, .health-bar-label { font-size: .6875rem; }
   .steps-chart .health-bar-label { letter-spacing: -.025em; }
   .health-weekday { font-size: .75rem; }

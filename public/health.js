@@ -135,8 +135,12 @@
       get('sleep-title').textContent = date === today ? 'Last night’s sleep' : 'Sleep ending · ' + pretty(date);
       get('steps').textContent = stepCount(day?.steps);
       get('sleep').textContent = duration(day?.sleepSeconds);
-      for (const button of get('data').querySelectorAll('[data-health-day]')) {
-        button.setAttribute('aria-pressed', String(button.dataset.healthDay === date));
+      for (const chart of get('data').querySelectorAll('.health-chart-bars')) {
+        chart.querySelectorAll('[data-health-day]').forEach((button, index) => {
+          const active = button.dataset.healthDay === date;
+          button.setAttribute('aria-pressed', String(active));
+          if (active) chart.style.setProperty('--selected-day', index);
+        });
       }
     }
 
@@ -176,7 +180,7 @@
             </span>
             <span class="health-weekday" aria-hidden="true">${dayName.format(localDate(date))}</span>
           </button>`;
-        }).join('')}</div>
+        }).join('')}<span class="health-day-highlight" aria-hidden="true"></span></div>
       </div>`;
     }
 
