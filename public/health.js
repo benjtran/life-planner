@@ -198,8 +198,7 @@
       const percent = value => (100 * value / limit) + '%';
       const goals = days.map(day => day[goalMetric]);
       const hasGoals = goals.some(goal => goal > 0);
-      const legend = hasGoals ? `<p class="health-goal-key muted">${goalLabel}</p>` : '';
-      return `${legend}<div class="health-chart">
+      return `<div class="health-chart">
         <div class="health-chart-grid" aria-hidden="true">
           ${[4, 3, 2, 1, 0].map(mark => `<div class="health-axis-tick"><span>${formatTick(mark * increment)}</span></div>`).join('')}
         </div>

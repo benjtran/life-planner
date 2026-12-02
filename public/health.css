@@ -75,8 +75,6 @@
 }
 .health-chart-icon .icon { width: 20px; height: 20px; }
 
-.health-goal-key { display: flex; align-items: center; gap: 7px; margin-top: 6px; font-size: .875rem; }
-.health-goal-key::before { content: ""; flex: 0 0 20px; border-block-start: 1px dashed var(--muted); }
 .health-outcome-key { display: flex; flex-wrap: wrap; gap: 5px 14px; margin-top: 12px; font-size: .875rem; }
 .health-outcome-key > span { display: inline-flex; align-items: center; gap: 5px; }
 .health-goal-mark {
