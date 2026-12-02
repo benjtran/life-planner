@@ -141,9 +141,24 @@
         chart.querySelectorAll('[data-health-day]').forEach((button, index) => {
           const active = button.dataset.healthDay === date;
           button.setAttribute('aria-pressed', String(active));
-          if (active) chart.style.setProperty('--selected-day', index);
+          if (active) {
+            chart.style.setProperty('--selected-day', index);
+            labelGoal(chart.previousElementSibling, button.querySelector('.health-goal-line')?.style.bottom);
+          }
         });
       }
+    }
+
+    function labelGoal(axis, position) {
+      const label = axis.querySelector('.health-axis-goal');
+      if (!label) return;
+      label.hidden = !position;
+      label.style.bottom = position ?? '';
+      const level = Number.parseFloat(position);
+      // Keep regular tick numbers out of the goal label's space without removing their gridlines.
+      axis.querySelectorAll('.health-axis-tick').forEach((tick, index) => {
+        tick.classList.toggle('is-near-goal', Math.abs(level - (100 - index * 25)) < 13);
+      });
     }
 
     function goalStatus(value, goal) {
@@ -194,7 +209,10 @@
       const hasGoals = goals.some(goal => goal > 0);
       const legend = hasGoals ? `<p class="health-goal-key muted">${goalLabel} <strong id="health-${unit}-chart-goal"></strong></p>` : '';
       return `${legend}<div class="health-chart">
-        <div class="health-chart-grid" aria-hidden="true">${[4, 3, 2, 1, 0].map(mark => `<span>${formatTick(mark * increment)}</span>`).join('')}</div>
+        <div class="health-chart-grid" aria-hidden="true">
+          ${[4, 3, 2, 1, 0].map(mark => `<div class="health-axis-tick"><span>${formatTick(mark * increment)}</span></div>`).join('')}
+          ${hasGoals ? '<span class="health-axis-goal" hidden>Goal</span>' : ''}
+        </div>
         <div class="health-chart-bars${hasGoals ? ' has-goals' : ''}">${days.map((day, index) => {
           const {date} = day;
           const value = day[metric];
