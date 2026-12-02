@@ -76,7 +76,23 @@
 .health-chart-icon .icon { width: 20px; height: 20px; }
 
 .health-goal-key { display: flex; align-items: center; gap: 7px; margin-top: 6px; font-size: .875rem; }
-.health-goal-key::before { content: ""; width: 24px; border-block-start: 2px dashed var(--ink); }
+.health-goal-key::before { content: ""; flex: 0 0 20px; border-block-start: 1px dashed var(--muted); }
+.health-goal-key strong { color: var(--ink); font-weight: 680; }
+.health-outcome-key { display: flex; flex-wrap: wrap; gap: 5px 14px; margin-top: 12px; font-size: .875rem; }
+.health-outcome-key > span { display: inline-flex; align-items: center; gap: 5px; }
+.health-goal-mark {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  justify-self: center;
+  inline-size: 18px;
+  block-size: 18px;
+  border: 1px solid var(--control-border);
+  border-radius: 50%;
+  color: var(--muted);
+}
+.health-goal-mark.is-met { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.health-goal-mark svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 .health-chart {
   --axis-width: 3rem;
@@ -102,12 +118,17 @@
 .health-chart-bars {
   --day-gap: clamp(3px, 1vw, 12px);
   --day-label-height: 1.7rem;
+  --day-row-gap: 5px;
   position: relative;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   margin-inline-start: var(--axis-width);
   gap: var(--day-gap);
 }
+
+.health-chart-bars.has-goals { --goal-row-height: 1.125rem; }
+.health-chart-bars.has-goals .health-day { grid-template-rows: var(--plot-height) var(--day-label-height) var(--goal-row-height); }
+.health-chart-bars.has-goals .health-day-highlight { inset-block-end: calc(var(--goal-row-height) + var(--day-row-gap)); }
 
 .health-day-highlight {
   position: absolute;
@@ -130,7 +151,7 @@
   z-index: 1;
   display: grid;
   grid-template-rows: var(--plot-height) var(--day-label-height);
-  row-gap: 5px;
+  row-gap: var(--day-row-gap);
   padding: 0;
   border: 0;
   background: transparent;
@@ -157,10 +178,10 @@
 }
 .health-bar.is-missing { height: 1px; background: none; border-top: 1px dashed var(--control-border); }
 .health-goal-line, .health-goal-join { position: absolute; pointer-events: none; filter: drop-shadow(0 1px var(--panel)); }
-.health-goal-line { inset-inline: 0; border-block-start: 2px dashed var(--ink); transform: translateY(1px); }
+.health-goal-line { inset-inline: 0; border-block-start: 1px dashed var(--muted); transform: translateY(.5px); }
 .health-goal-line.has-previous { inset-inline-start: calc(var(--day-gap) / -2); }
 .health-goal-line.has-next { inset-inline-end: calc(var(--day-gap) / -2); }
-.health-goal-join { inset-inline-start: calc(100% + var(--day-gap) / 2 - 1px); border-inline-start: 2px dashed var(--ink); }
+.health-goal-join { inset-inline-start: calc(100% + var(--day-gap) / 2 - .5px); border-inline-start: 1px dashed var(--muted); }
 .health-bar-label {
   position: absolute;
   inset-inline: 0;

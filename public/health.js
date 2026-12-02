@@ -153,10 +153,17 @@
 
     function showGoal(stat, value, goal, format) {
       const element = get(stat + '-goal');
+      const chartGoal = get(stat + '-chart-goal');
+      if (chartGoal) chartGoal.textContent = goal > 0 ? format(goal) : 'Unavailable for this day';
       element.hidden = !(goal > 0);
       if (element.hidden) return;
       const status = goalStatus(value, goal);
       element.textContent = (status ? status + ' · ' : 'Goal · ') + format(goal);
+    }
+
+    function goalMark(status) {
+      const path = status === 'Goal met' ? 'M3.5 8l3 3 6-6' : 'M4 8h8';
+      return `<span class="health-goal-mark${status === 'Goal met' ? ' is-met' : ''}" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="${path}"/></svg></span>`;
     }
 
     function drawWeek(start) {
@@ -165,7 +172,9 @@
       const stepsIncrement = axisStep(days.flatMap(day => [day.steps ?? 0, day.stepGoal ?? 0]));
       const maxSleep = Math.max(...days.flatMap(day => [day.sleepSeconds ?? 0, day.sleepGoalSeconds ?? 0]));
       const sleepIncrementHours = Math.max(3, Math.ceil(maxSleep / (4 * secondsPerHour)));
+      const hasGoals = days.some(day => day.stepGoal > 0 || day.sleepGoalSeconds > 0);
       get('data').innerHTML = `
+        ${hasGoals ? `<p class="health-outcome-key muted"><span>${goalMark('Goal met')} Goal met</span><span>${goalMark('Below goal')} Below goal</span></p>` : ''}
         <section class="health-chart-section steps-chart" aria-labelledby="health-steps-chart-title">
           <h3 id="health-steps-chart-title"><span class="health-chart-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 14c3.5 0 5-2.5 6-6l3 1 2 5h3a3 3 0 0 1 3 3v2H3v-3a2 2 0 0 1 1-2Zm-1 3h18m-10-5 2-1m0 3 2-1"/></svg></span>Steps</h3>
           ${drawBars(days, {metric: 'steps', goalMetric: 'stepGoal', increment: stepsIncrement, formatValue: stepCount, formatTick: number.format, unit: 'steps', goalLabel: 'Garmin step goal'})}
@@ -182,10 +191,11 @@
       const limit = increment * 4;
       const percent = value => (100 * value / limit) + '%';
       const goals = days.map(day => day[goalMetric]);
-      const legend = goals.some(goal => goal > 0) ? `<p class="health-goal-key muted">${goalLabel}</p>` : '';
+      const hasGoals = goals.some(goal => goal > 0);
+      const legend = hasGoals ? `<p class="health-goal-key muted">${goalLabel} <strong id="health-${unit}-chart-goal"></strong></p>` : '';
       return `${legend}<div class="health-chart">
         <div class="health-chart-grid" aria-hidden="true">${[4, 3, 2, 1, 0].map(mark => `<span>${formatTick(mark * increment)}</span>`).join('')}</div>
-        <div class="health-chart-bars">${days.map((day, index) => {
+        <div class="health-chart-bars${hasGoals ? ' has-goals' : ''}">${days.map((day, index) => {
           const {date} = day;
           const value = day[metric];
           const label = formatValue(value);
@@ -207,6 +217,7 @@
               <span class="health-bar-label" aria-hidden="true">${label.split(' ').map(part => `<span>${part}</span>`).join('')}</span>
             </span>
             <span class="health-weekday" aria-hidden="true">${dayName.format(localDate(date))}</span>
+            ${status ? goalMark(status) : ''}
           </button>`;
         }).join('')}<span class="health-day-highlight" aria-hidden="true"></span></div>
       </div>`;
