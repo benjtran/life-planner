@@ -742,8 +742,7 @@
         const weekdays = assignedWeekdays(data);
         if (!title || !Number.isFinite(distance) || distance <= 0 || !['high', 'low'].includes(intensity)) return;
         if (pace === null) { notify('Enter a pace greater than zero, with seconds between 0 and 59.'); return; }
-        if (!weekdays.length) { notify('Select at least one day for this run.'); return; }
-        const committed = await change(itemId ? 'Run type saved.' : 'Run scheduled.', (next) => {
+        const committed = await change(itemId || !weekdays.length ? 'Run type saved.' : 'Run scheduled.', (next) => {
           const type = next.runTypes.find(entry => entry.id === itemId);
           const details = {title, distance, pace, intensity, weekdays};
           if (!pace && type?.pace && !splitRunPace(type.pace)) details.pace = type.pace;

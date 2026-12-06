@@ -33,7 +33,10 @@ function app(state) {
     },
     window: {DaymarkViews: {calendar: () => ''}, addEventListener: () => {}},
     HTMLInputElement: Input,
-    FormData: class { constructor(form) { return new Map(Object.entries(form.values)); } },
+    FormData: class extends Map {
+      constructor(form) { super(Object.entries(form.values)); }
+      getAll(name) { return this.has(name) ? [this.get(name)].flat() : []; }
+    },
     localStorage: {getItem: () => JSON.stringify(saved), setItem: (_, data) => { saved = JSON.parse(data); }},
     location: {protocol: 'file:'},
     setInterval: () => {},
@@ -131,4 +134,19 @@ test('Enter advances between valid entry fields, including across workout sets',
   }
   assert.equal(enter(workoutFields.at(-1)), true);
   assert.equal(submitted, 1);
+});
+
+test('run types can be saved without weekdays and have all weekdays cleared', async () => {
+  const {events, snapshot} = app(planner());
+  const fields = {title: 'Easy run', distance: '5', intensity: 'low', paceMinutes: '6', paceSeconds: '30'};
+  const save = (id, values) => events.get('submit')({
+    target: {dataset: {form: 'save-run-type', id}, values}, preventDefault() {}
+  });
+  await save(undefined, fields);
+  const [run] = snapshot().state.runTypes;
+  assert.deepEqual(run.weekdays, []);
+  await save(run.id, {...fields, weekday: ['1', '4']});
+  assert.deepEqual(snapshot().state.runTypes[0].weekdays, [1, 4]);
+  await save(run.id, fields);
+  assert.deepEqual(snapshot().state.runTypes, [run]);
 });
