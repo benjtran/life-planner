@@ -55,9 +55,10 @@
 .health-jump { display: flex; align-items: center; gap: 8px; font-size: .875rem; font-weight: 600; }
 .health-jump input { min-width: 0; font-size: 1rem; }
 
-.health-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.health-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .health-stat h2 { font-size: .875rem; font-weight: 620; color: var(--muted); }
 .health-stat p { font-size: clamp(1.5rem, 4vw, 2.5rem); font-weight: 730; font-variant-numeric: tabular-nums; letter-spacing: -.045em; }
+.health-stat :is(#health-caloriesLogged, #health-caloriesBurned) { font-size: clamp(1.2rem, 3vw, 1.85rem); }
 .health-stat .health-stat-goal { font-size: .875rem; font-weight: 550; letter-spacing: normal; color: var(--muted); }
 .health-panel h2 { font-size: 1.23rem; letter-spacing: -.025em; }
 .health-period-controls { gap: 6px; }
@@ -76,6 +77,24 @@
   color: var(--bar-active);
 }
 .health-chart-icon .icon { width: 20px; height: 20px; }
+
+.calories-chart { --bar-fill: #a36443; --bar-active: #784021; }
+.calorie-logged { --bar-fill: #327a6e; --bar-active: #205c53; }
+.calorie-burned {
+  --bar-fill: #a36443;
+  --bar-active: #784021;
+  --burned-pattern: repeating-linear-gradient(135deg, transparent 0 4px, rgb(255 255 255 / .28) 4px 6px);
+}
+:root[data-theme="dark"] :is(.calories-chart, .calorie-burned) { --bar-fill: #d49a71; --bar-active: #f3c9a8; }
+:root[data-theme="dark"] .calorie-logged { --bar-fill: #71b3a3; --bar-active: #a6d9cd; }
+.calories-chart .health-chart { padding-top: 13px; }
+.calories-chart .health-day-plot { gap: 2px; }
+.calories-chart .health-bar { width: min(41%, 27px); }
+.calories-chart .health-bar.calorie-burned:not(.is-missing) { background-image: var(--burned-pattern); }
+.health-calorie-key { display: flex; flex-wrap: wrap; gap: 6px 17px; margin-top: 8px; font-size: .875rem; color: var(--muted); }
+.health-calorie-key > span { display: flex; align-items: center; gap: 5px; }
+.health-calorie-key strong { font-variant-numeric: tabular-nums; color: var(--ink); }
+.health-calorie-swatch { width: 12px; height: 12px; border-radius: 3px; background: var(--bar-fill) var(--burned-pattern, none); }
 
 .health-outcome-key { display: flex; flex-wrap: wrap; gap: 5px 14px; margin-top: 12px; font-size: .875rem; }
 .health-outcome-key > span { display: inline-flex; align-items: center; gap: 5px; }
@@ -241,6 +260,9 @@
 .health-history tbody th { font-weight: 550; }
 .health-panel .empty { margin-top: 12px; }
 
+@media (max-width: 860px) {
+  .health-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 520px) {
   .health-summary { gap: 8px; }
   .health-chart { --axis-width: 2.4rem; }
@@ -249,4 +271,5 @@
   .health-goal-value { --value-clearance: 1.8rem; }
   .steps-chart .health-bar-label { letter-spacing: -.025em; }
   .health-weekday { font-size: .75rem; }
+  .health-history th, .health-history td { padding-inline: 3px; font-size: .75rem; }
 }

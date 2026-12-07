@@ -5,7 +5,11 @@
   const dayName = new Intl.DateTimeFormat('en', {weekday: 'short'});
   const syncTime = new Intl.DateTimeFormat('en', {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
   const localDate = value => new Date(value + 'T12:00:00');
-  const stepCount = value => Number.isSafeInteger(value) ? number.format(value) : '—';
+  const count = value => Number.isSafeInteger(value) ? number.format(value) : '—';
+  const calories = [
+    {key: 'caloriesLogged', name: 'Logged', className: 'calorie-logged'},
+    {key: 'caloriesBurned', name: 'Burned', className: 'calorie-burned'},
+  ];
   const secondsPerHour = 3600;
 
   function duration(seconds) {
@@ -43,10 +47,12 @@
         <section id="health-summary" class="health-summary" aria-label="Selected day">
           <div class="panel health-stat"><h2 id="health-steps-title">Today’s steps</h2><p id="health-steps">—</p><p class="health-stat-goal" id="health-steps-goal" hidden></p></div>
           <div class="panel health-stat"><h2 id="health-sleep-title">Last night’s sleep</h2><p id="health-sleep">—</p><p class="health-stat-goal" id="health-sleep-goal" hidden></p></div>
+          <div class="panel health-stat"><h2>Calories logged</h2><p id="health-caloriesLogged">—</p></div>
+          <div class="panel health-stat"><h2>Total calories burned</h2><p id="health-caloriesBurned">—</p></div>
         </section>
         <section class="panel health-panel" aria-labelledby="health-chart-title">
           <div class="health-panel-header">
-            <div><h2 id="health-chart-title">Steps and sleep</h2><p id="health-period" class="muted"></p></div>
+            <div><h2 id="health-chart-title">Daily activity</h2><p id="health-period" class="muted"></p></div>
             <div class="health-period-controls" role="group" aria-label="Browse dates">
               <button type="button" class="btn" id="health-previous">Previous</button>
               <button type="button" class="btn" id="health-current">Today</button>
@@ -59,7 +65,7 @@
       <details class="panel health-setup" id="health-connection" hidden>
         <summary id="health-connection-title"><span>Connect Garmin</span></summary>
         <div class="health-setup-body">
-          <p>Create a key in <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener noreferrer">Garmin Connect</a> and enter it here to show your steps and sleep in lifesolver.</p>
+          <p>Create a key in <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener noreferrer">Garmin Connect</a> and enter it here to show your health stats in lifesolver.</p>
           <form id="health-key-form" class="health-key-form" autocomplete="off">
             <label>Personal API key<input id="health-key" type="password" required maxlength="2048" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
             <button id="health-connect" class="btn primary" type="submit">Connect Garmin</button>
@@ -79,6 +85,7 @@
     let selected = today;
     let historyEnd = today;
     let displayDays = new Map();
+    let caloriesUnavailable = false;
     let syncedAt = '';
     let error = '';
     let connectionError = '';
@@ -117,7 +124,7 @@
       get('history').setAttribute('aria-pressed', String(mode === 'history'));
       get('date').value = end;
       get('summary').hidden = mode === 'history';
-      get('chart-title').textContent = mode === 'history' ? 'Daily history' : 'Steps and sleep';
+      get('chart-title').textContent = mode === 'history' ? 'Daily history' : 'Daily activity';
       get('period').textContent = pretty(start) + ' – ' + pretty(end);
       get('next').disabled = end >= today;
       get('previous').setAttribute('aria-label', mode === 'week' ? 'Previous 7 days' : 'Previous 28 days');
@@ -133,10 +140,16 @@
       const day = displayDays.get(date);
       get('steps-title').textContent = date === today ? 'Today’s steps' : 'Steps · ' + pretty(date);
       get('sleep-title').textContent = date === today ? 'Last night’s sleep' : 'Sleep ending · ' + pretty(date);
-      get('steps').textContent = stepCount(day?.steps);
+      get('steps').textContent = count(day?.steps);
       get('sleep').textContent = duration(day?.sleepSeconds);
-      showGoal('steps', day?.steps, day?.stepGoal, stepCount);
+      showGoal('steps', day?.steps, day?.stepGoal, count);
       showGoal('sleep', day?.sleepSeconds, day?.sleepGoalSeconds, duration);
+      for (const {key} of calories) {
+        const value = day?.[key];
+        get(key).textContent = Number.isSafeInteger(value) ? count(value) + ' kcal' : '—';
+        const chartValue = get(key + '-chart');
+        if (chartValue) chartValue.textContent = get(key).textContent;
+      }
       for (const chart of get('data').querySelectorAll('.health-chart-bars')) {
         chart.querySelectorAll('[data-health-day]').forEach((button, index) => {
           const active = button.dataset.healthDay === date;
@@ -183,14 +196,59 @@
         ${hasGoals ? `<p class="health-outcome-key muted"><span>${goalMark('Goal met')} Goal met</span><span>${goalMark('Below goal')} Below goal</span></p>` : ''}
         <section class="health-chart-section steps-chart" aria-labelledby="health-steps-chart-title">
           <h3 id="health-steps-chart-title"><span class="health-chart-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 14c3.5 0 5-2.5 6-6l3 1 2 5h3a3 3 0 0 1 3 3v2H3v-3a2 2 0 0 1 1-2Zm-1 3h18m-10-5 2-1m0 3 2-1"/></svg></span>Steps</h3>
-          ${drawBars(days, {metric: 'steps', goalMetric: 'stepGoal', increment: stepsIncrement, formatValue: stepCount, formatTick: number.format, unit: 'steps', goalLabel: 'Garmin step goal'})}
+          ${drawBars(days, {metric: 'steps', goalMetric: 'stepGoal', increment: stepsIncrement, formatValue: count, formatTick: number.format, unit: 'steps', goalLabel: 'Garmin step goal'})}
         </section>
         <section class="health-chart-section sleep-chart" aria-labelledby="health-sleep-chart-title">
           <h3 id="health-sleep-chart-title"><span class="health-chart-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20.9 13.3A9 9 0 1 1 10.7 3.1 7.2 7.2 0 0 0 20.9 13.3Z"/></svg></span>Sleep duration</h3>
           ${drawBars(days, {metric: 'sleepSeconds', goalMetric: 'sleepGoalSeconds', increment: sleepIncrementHours * secondsPerHour, formatValue: duration, formatTick: seconds => seconds / secondsPerHour + 'h', unit: 'sleep', goalLabel: 'Garmin Sleep Coach goal'})}
+          <p class="health-chart-note muted">Sleep is shown on the day it ended.</p>
         </section>
-        <p class="health-chart-note muted">${loading && !displayDays.size ? 'Loading steps and sleep…' : 'Sleep is shown on the day it ended.'}</p>`;
+        <section class="health-chart-section calories-chart" aria-labelledby="health-calories-chart-title">
+          <h3 id="health-calories-chart-title"><span class="health-chart-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M13 3c1 4-1 5-1 8 2 0 3-2 3-4 5 4 6 8 4 11a8 8 0 0 1-14 0c-2-4 0-8 4-11-1 3 0 5 1 5-1-4 1-6 3-9Z"/></svg></span>Calories</h3>
+          <div class="health-calorie-key" role="group" aria-label="Calories for the selected day">
+            ${calories.map(({key, name, className}) => `<span class="${className}"><span class="health-calorie-swatch" aria-hidden="true"></span>${name} <strong id="health-${key}-chart">—</strong></span>`).join('')}
+          </div>
+          ${drawCalorieBars(days)}
+          <p class="health-chart-note muted">${calorieNote(days)}</p>
+        </section>
+      `;
       selectDay(selected);
+    }
+
+    function calorieNote(days) {
+      if (loading && !days.some(day => calories.some(({key}) => Number.isSafeInteger(day[key])))) return 'Loading calories…';
+      if (error || caloriesUnavailable) return 'Calorie data could not be loaded from Garmin.';
+      if (!days.some(day => Number.isSafeInteger(day.caloriesLogged))) return 'Logged calories appear after they sync to Garmin Connect.';
+      return 'Total burn includes resting and active calories.';
+    }
+
+    function drawChart(days, increment, formatTick, hasGoals, drawDay) {
+      return `<div class="health-chart">
+        <div class="health-chart-grid" aria-hidden="true">
+          ${[4, 3, 2, 1, 0].map(mark => `<div class="health-axis-tick"><span>${formatTick(mark * increment)}</span></div>`).join('')}
+        </div>
+        <div class="health-chart-bars${hasGoals ? ' has-goals' : ''}">
+          ${days.map(drawDay).join('')}<span class="health-day-highlight" aria-hidden="true"></span>
+        </div>
+      </div>`;
+    }
+
+    function drawCalorieBars(days) {
+      const increment = axisStep(days.flatMap(day => calories.map(({key}) => day[key] ?? 0)));
+      return drawChart(days, increment, number.format, false, day => {
+        const description = calories.map(({key, name}) => Number.isSafeInteger(day[key]) ? name + ' ' + count(day[key]) + ' kcal' : name + ' unavailable').join(', ');
+        return `<button type="button" class="health-day" aria-label="${esc(pretty(day.date) + ', ' + description)}" data-health-day="${day.date}">
+          <span class="health-day-plot" aria-hidden="true">
+            ${calories.map(({key, className}) => {
+              const value = day[key];
+              const available = Number.isSafeInteger(value);
+              const height = available ? 100 * value / (increment * 4) : 0;
+              return `<span class="health-bar ${className}${available ? '' : ' is-missing'}" style="--bar-size:max(2px, ${height}%)"></span>`;
+            }).join('')}
+          </span>
+          <span class="health-weekday" aria-hidden="true">${dayName.format(localDate(day.date))}</span>
+        </button>`;
+      });
     }
 
     function drawBars(days, {metric, goalMetric, increment, formatValue, formatTick, unit, goalLabel}) {
@@ -198,11 +256,7 @@
       const percent = value => (100 * value / limit) + '%';
       const goals = days.map(day => day[goalMetric]);
       const hasGoals = goals.some(goal => goal > 0);
-      return `<div class="health-chart">
-        <div class="health-chart-grid" aria-hidden="true">
-          ${[4, 3, 2, 1, 0].map(mark => `<div class="health-axis-tick"><span>${formatTick(mark * increment)}</span></div>`).join('')}
-        </div>
-        <div class="health-chart-bars${hasGoals ? ' has-goals' : ''}">${days.map((day, index) => {
+      return drawChart(days, increment, formatTick, hasGoals, (day, index) => {
           const {date} = day;
           const value = day[metric];
           const label = formatValue(value);
@@ -228,18 +282,18 @@
             <span class="health-weekday" aria-hidden="true">${dayName.format(localDate(date))}</span>
             ${status ? goalMark(status) : ''}
           </button>`;
-        }).join('')}<span class="health-day-highlight" aria-hidden="true"></span></div>
-      </div>`;
+      });
     }
 
     function drawHistory(start, end) {
+      const metrics = ['steps', 'sleepSeconds', ...calories.map(({key}) => key)];
       const days = [...displayDays.values()].filter(day =>
-        day.date >= start && day.date <= end && (day.steps !== undefined || day.sleepSeconds !== undefined)
+        day.date >= start && day.date <= end && metrics.some(metric => day[metric] !== undefined)
       ).reverse();
       get('data').innerHTML = days.length ? `<table class="health-history">
-        <thead><tr><th scope="col">Date</th><th scope="col">Steps</th><th scope="col">Sleep</th></tr></thead>
-        <tbody>${days.map(day => `<tr><th scope="row">${esc(pretty(day.date))}</th><td>${stepCount(day.steps)}</td><td>${duration(day.sleepSeconds)}</td></tr>`).join('')}</tbody>
-      </table>` : `<p class="empty">${loading ? 'Loading history…' : error ? 'History is unavailable for this period.' : 'No Garmin records for this date range.'}</p>`;
+        <thead><tr><th scope="col">Date</th><th scope="col">Steps</th><th scope="col">Sleep</th><th scope="col">Logged (kcal)</th><th scope="col">Burned (kcal)</th></tr></thead>
+        <tbody>${days.map(day => `<tr><th scope="row">${esc(pretty(day.date))}</th><td>${count(day.steps)}</td><td>${duration(day.sleepSeconds)}</td><td>${count(day.caloriesLogged)}</td><td>${count(day.caloriesBurned)}</td></tr>`).join('')}</tbody>
+      </table>${caloriesUnavailable ? '<p class="health-chart-note muted">Calorie data could not be loaded from Garmin.</p>' : ''}` : `<p class="empty">${loading ? 'Loading history…' : error ? 'History is unavailable for this period.' : 'No Garmin records for this date range.'}</p>`;
     }
 
     async function load({clear = false} = {}) {
@@ -248,7 +302,10 @@
       controller = task;
       error = '';
       loading = true;
-      if (clear) displayDays = new Map();
+      if (clear) {
+        displayDays = new Map();
+        caloriesUnavailable = false;
+      }
       draw();
       try {
         const [start, end] = period();
@@ -268,6 +325,7 @@
         connected = data.connected;
         reconnect = false;
         displayDays = new Map((data.days || []).map(day => [day.date, day]));
+        caloriesUnavailable = data.caloriesUnavailable === true;
         syncedAt = data.syncedAt || '';
       } catch (failure) {
         if (task.signal.aborted || !root.isConnected) return;
@@ -302,6 +360,7 @@
         reconnect = false;
         get('key').value = '';
         displayDays = new Map();
+        caloriesUnavailable = false;
         syncedAt = '';
         get('connection').open = !connected;
         if (connected) load({clear: true});

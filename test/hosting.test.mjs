@@ -49,6 +49,7 @@ test('Garmin is private per account and returns only the requested daily metrics
   const key = 'garmin-test-key';
   const token = `header.${Buffer.from(JSON.stringify({exp: Math.floor(Date.now() / 1000) + 600})).toString('base64url')}.signature`;
   const upstream = [];
+  let summarizingCaloriesFails = false;
   const garminWorker = createHostedHandler({}, async (url, {headers, method, redirect}) => {
     const {origin, pathname, searchParams} = new URL(url);
     assert.equal(origin, 'https://personal.connectapi.garmin.com');
@@ -67,6 +68,17 @@ test('Garmin is private per account and returns only the requested daily metrics
       {calendarDate: '2026-11-28', totalSteps: 4567, totalDistance: 3000, stepGoal: 0},
       {calendarDate: '2026-11-29', totalSteps: 333},
     ]);
+    if (pathname === '/usersummary-service/v2/dailysummaries') {
+      assert.equal(searchParams.get('startDate'), '2026-11-23');
+      assert.equal(searchParams.get('endDate'), '2026-11-28');
+      if (summarizingCaloriesFails) return new Response(null, {status: 503});
+      return Response.json({data: [
+        {calendarDate: '2026-11-23', calories: {burnedTotal: 1965, burnedActive: 465}},
+        {calendarDate: '2026-11-25', calories: {consumedValue: 0}},
+        {calendarDate: '2026-11-28', calories: {consumedValue: 1520, burnedTotal: 2432, consumedRemaining: 740}, heartRate: {resting: 52}},
+        {calendarDate: '2026-11-29', calories: {consumedValue: 2210, burnedTotal: 2400}},
+      ]});
+    }
     assert.equal(pathname, '/sleep-service/sleep/dailySleepSummariesByDate');
     assert.equal(searchParams.get('startDate'), '2026-11-23');
     assert.equal(searchParams.get('endDate'), '2026-11-28');
@@ -110,12 +122,19 @@ test('Garmin is private per account and returns only the requested daily metrics
   assert.equal(stats.headers.get('Cache-Control'), 'no-store');
   const payload = await stats.json();
   assert.deepEqual(payload.days, [
-    {date: '2026-11-23', steps: 0, stepGoal: 50},
+    {date: '2026-11-23', steps: 0, stepGoal: 50, caloriesBurned: 1965},
     {date: '2026-11-24', stepGoal: 6250},
-    {date: '2026-11-28', steps: 4567, sleepSeconds: 29100, sleepGoalSeconds: 28200},
+    {date: '2026-11-25', caloriesLogged: 0},
+    {date: '2026-11-28', steps: 4567, sleepSeconds: 29100, sleepGoalSeconds: 28200, caloriesLogged: 1520, caloriesBurned: 2432},
   ]);
+  assert.equal(payload.caloriesUnavailable, false);
   assert.ok(Number.isFinite(Date.parse(payload.syncedAt)));
   assert.deepEqual(await (await get('other')).json(), {connected: false});
+  summarizingCaloriesFails = true;
+  const partial = await (await get('owner')).json();
+  assert.equal(partial.caloriesUnavailable, true);
+  assert.equal(partial.days.at(-1).sleepSeconds, 29100);
+  assert.equal(partial.days.at(-1).caloriesBurned, undefined);
 
   const disconnect = (origin, user = 'owner') => garminWorker.fetch(request('/api/garmin', user, {
     method: 'DELETE', headers: {Origin: origin},

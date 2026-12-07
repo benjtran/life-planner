@@ -63,9 +63,14 @@ function createGarminHandler(fetchGarmin) {
 
   async function getDays(token, start, end) {
     const headers = 'Bearer ' + token;
-    const [steps, sleep] = await Promise.all([
+    const range = new URLSearchParams({startDate: start, endDate: end});
+    const [steps, sleep, summaries] = await Promise.all([
       garminFetch('/usersummary-service/stats/steps/daily/' + start + '/' + end, headers).then(response => response.json()),
-      garminFetch('/sleep-service/sleep/dailySleepSummariesByDate?' + new URLSearchParams({startDate: start, endDate: end}), headers).then(response => response.json()),
+      garminFetch('/sleep-service/sleep/dailySleepSummariesByDate?' + range, headers).then(response => response.json()),
+      garminFetch('/usersummary-service/v2/dailysummaries?' + range, headers)
+        .then(response => response.json())
+        .then(summary => Array.isArray(summary?.data) ? summary.data : null)
+        .catch(() => null),
     ]);
     const days = new Map();
     const positive = value => Number.isSafeInteger(value) && value > 0 ? value : undefined;
@@ -87,7 +92,12 @@ function createGarminHandler(fetchGarmin) {
       // Garmin supplies the recommendation for this sleep in minutes.
       sleepGoalSeconds: positive(row.sleepNeed?.actual) * 60,
     }));
-    return [...days.values()].sort((a, b) => a.date.localeCompare(b.date));
+    // A failure to fetch calories should still let Garmin steps and sleep load.
+    if (summaries) record(summaries, row => ({
+      caloriesLogged: row.calories?.consumedValue,
+      caloriesBurned: row.calories?.burnedTotal,
+    }));
+    return {days: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)), caloriesUnavailable: summaries === null};
   }
 
   return async (request, env, user, url) => {
@@ -150,14 +160,14 @@ function createGarminHandler(fetchGarmin) {
       };
       const reusable = cachedToken?.envelope === envelope && cachedToken.expires > Date.now() + 60_000;
       const token = reusable ? cachedToken.token : await refreshToken();
-      let days;
+      let metrics;
       try {
-        days = await getDays(token, start, end);
+        metrics = await getDays(token, start, end);
       } catch (error) {
         if (!reusable || ![401, 403].includes(error.status)) throw error;
-        days = await getDays(await refreshToken(), start, end);
+        metrics = await getDays(await refreshToken(), start, end);
       }
-      return json({connected: true, days, syncedAt: new Date().toISOString()});
+      return json({connected: true, ...metrics, syncedAt: new Date().toISOString()});
     } catch (error) {
       if (error instanceof GarminError && [400, 401, 403].includes(error.status)) {
         return json({error: 'Garmin could not authorize this key. Check that it is active in Garmin Connect.', ...(request.method === 'GET' && {connected: true, reconnect: true})}, 422);
