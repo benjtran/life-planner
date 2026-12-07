@@ -61,17 +61,29 @@ function createGarminHandler(fetchGarmin) {
     cachedToken = {envelope, token, expires: Math.min(claims.exp * 1000, Date.now() + dayMs)};
   }
 
-  async function getDays(token, start, end) {
+  async function getProtein(authorization, start, length) {
+    const range = Array.from({length}, (_, index) => new Date(garminDate(start) + index * dayMs).toISOString().slice(0, 10));
+    return Promise.allSettled(range.map(async date => {
+      const response = await garminFetch('/nutrition-service/food/logs/' + date + '?includeGoals=false&includeMedia=false', authorization);
+      const daily = await response.json();
+      if (daily?.mealDate !== date) throw new GarminError(502);
+      return {date, proteinGrams: daily.dailyNutritionContent?.protein};
+    }));
+  }
+
+  async function getDays(token, start, end, proteinDays) {
     const headers = 'Bearer ' + token;
     const range = new URLSearchParams({startDate: start, endDate: end});
-    const [steps, sleep, summaries] = await Promise.all([
-      garminFetch('/usersummary-service/stats/steps/daily/' + start + '/' + end, headers).then(response => response.json()),
-      garminFetch('/sleep-service/sleep/dailySleepSummariesByDate?' + range, headers).then(response => response.json()),
+    const [steps, sleep, summary, protein] = await Promise.all([
+      proteinDays ? [] : garminFetch('/usersummary-service/stats/steps/daily/' + start + '/' + end, headers).then(response => response.json()),
+      proteinDays ? [] : garminFetch('/sleep-service/sleep/dailySleepSummariesByDate?' + range, headers).then(response => response.json()),
       garminFetch('/usersummary-service/v2/dailysummaries?' + range, headers)
         .then(response => response.json())
-        .then(summary => Array.isArray(summary?.data) ? summary.data : null)
-        .catch(() => null),
+        .catch(error => error),
+      proteinDays ? getProtein(headers, start, proteinDays) : [],
     ]);
+    const summaries = Array.isArray(summary?.data) ? summary.data : null;
+    if (proteinDays && summary instanceof GarminError && summary.status === 401 && protein.every(result => result.status === 'rejected')) throw summary;
     const days = new Map();
     const positive = value => Number.isSafeInteger(value) && value > 0 ? value : undefined;
     function record(entries, metrics) {
@@ -97,7 +109,16 @@ function createGarminHandler(fetchGarmin) {
       caloriesLogged: row.calories?.consumedValue,
       caloriesBurned: row.calories?.burnedTotal,
     }));
-    return {days: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)), caloriesUnavailable: summaries === null};
+    for (const result of protein) {
+      if (result.status !== 'fulfilled') continue;
+      const {date, proteinGrams} = result.value;
+      if (Number.isFinite(proteinGrams) && proteinGrams >= 0) days.set(date, {...days.get(date), date, proteinGrams});
+    }
+    return {
+      days: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)),
+      caloriesUnavailable: summaries === null,
+      ...(proteinDays ? {proteinUnavailable: protein.some(result => result.status === 'rejected')} : {}),
+    };
   }
 
   return async (request, env, user, url) => {
@@ -147,6 +168,8 @@ function createGarminHandler(fetchGarmin) {
       const end = url.searchParams.get('end');
       const length = (garminDate(end) - garminDate(start)) / dayMs + 1;
       if (!(length >= 1 && length <= 28)) return json({error: 'Choose a date range of up to 28 days.'}, 400);
+      const proteinDays = url.searchParams.get('protein') === '1' ? length : 0;
+      if (proteinDays > 7) return json({error: 'Choose a nutrition date range of up to 7 days.'}, 400);
       const row = await env.DB.prepare('SELECT encrypted_key FROM garmin_connections WHERE user_id = ?').bind(user).first();
       if (!row) return json({connected: false});
 
@@ -162,10 +185,10 @@ function createGarminHandler(fetchGarmin) {
       const token = reusable ? cachedToken.token : await refreshToken();
       let metrics;
       try {
-        metrics = await getDays(token, start, end);
+        metrics = await getDays(token, start, end, proteinDays);
       } catch (error) {
         if (!reusable || ![401, 403].includes(error.status)) throw error;
-        metrics = await getDays(await refreshToken(), start, end);
+        metrics = await getDays(await refreshToken(), start, end, proteinDays);
       }
       return json({connected: true, ...metrics, syncedAt: new Date().toISOString()});
     } catch (error) {
