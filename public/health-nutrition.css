@@ -1,27 +1,37 @@
 .health-nutrition {
   display: grid;
-  gap: 8px;
-  padding: 12px clamp(12px, 1.5vw, 18px);
+  gap: 5px;
+  margin-block: 10px 12px;
+  padding-block: 7px;
+  border-block: 1px solid var(--line);
 }
 .health-nutrition-header {
   display: flex;
-  align-items: flex-start;
+  align-items: baseline;
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
 }
-.health-nutrition-header h2 { font-size: 1.025rem; letter-spacing: -.02em; }
+.health-nutrition-header > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.health-nutrition-header h4 { margin: 0; font-size: .925rem; letter-spacing: -.015em; }
 .health-nutrition-header p, .health-week-status { font-size: .8rem; }
 .health-nutrition-header details[open] { flex: 1 1 100%; }
-.health-nutrition-header summary { min-height: 36px; padding-block: 7px; color: var(--muted); font-size: .875rem; font-weight: 620; cursor: pointer; }
+.health-nutrition-header summary { min-height: 30px; padding-block: 4px; color: var(--muted); font-size: .8125rem; font-weight: 620; cursor: pointer; }
 .health-nutrition-editor { display: grid; gap: 8px; padding-block-end: 4px; }
 .health-nutrition-days { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 24px; }
 .health-exclude-day { display: flex; align-items: center; gap: 7px; min-height: 32px; font-size: .875rem; cursor: pointer; }
 .health-exclude-day input { width: 16px; height: 16px; min-height: 0; margin: 0; accent-color: var(--accent); }
-.health-week-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
-.health-week-totals > div { display: grid; align-content: start; gap: 2px; min-width: 0; }
+.health-week-totals { display: grid; grid-template-columns: minmax(0, 1.28fr) repeat(2, minmax(0, 1fr)); align-items: center; gap: clamp(6px, 1vw, 14px); margin: 0; }
+.health-week-totals > div { display: grid; gap: 2px; min-width: 0; }
 .health-week-totals dt { color: var(--muted); font-size: .8rem; }
-.health-week-totals dd { margin: 0; font-size: clamp(1rem, 1.6vw, 1.32rem); font-weight: 720; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
+.health-week-totals dd { margin: 0; font-size: clamp(.875rem, 1.6vw, 1.2rem); font-weight: 720; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
+.health-balance { padding: 7px 9px; border-radius: var(--control-radius); background: var(--raised); }
+.health-balance dt { color: inherit; font-weight: 650; }
+.health-week-totals .health-balance dd { font-size: clamp(1.05rem, 2vw, 1.65rem); line-height: 1.12; }
+.health-balance[data-balance="deficit"] { color: #194773; background: #dcebf8; }
+.health-balance[data-balance="surplus"] { color: #744014; background: #f8e6d3; }
+:root[data-theme="dark"] .health-balance[data-balance="deficit"] { color: #b9ddff; background: #1e3850; }
+:root[data-theme="dark"] .health-balance[data-balance="surplus"] { color: #ffd0a0; background: #4a3020; }
 
 @media (max-width: 660px) {
   .health-nutrition-days { grid-template-columns: minmax(0, 1fr); }

@@ -2,6 +2,7 @@
   'use strict';
 
   const integer = new Intl.NumberFormat('en');
+  const shortDate = new Intl.DateTimeFormat('en', {month: 'short', day: 'numeric'});
   const hasCalories = value => Number.isSafeInteger(value) && value >= 0;
 
   function summarize(dates, records, preferences) {
@@ -25,8 +26,9 @@
   function mount(slot, {today, weekStart, addDays, pretty, esc, getPreferences, saveDay}) {
     const dates = [];
     for (let date = weekStart; date <= today; date = addDays(date, 1)) dates.push(date);
+    const range = shortDate.formatRange(new Date(weekStart + 'T12:00:00'), new Date(today + 'T12:00:00'));
     slot.innerHTML = `<div class="health-nutrition-header">
-      <div><h2 id="health-weekly-title">This week’s calories</h2><p id="health-week-range" class="muted">${esc(pretty(weekStart))}${weekStart === today ? '' : ' – ' + esc(pretty(today))}</p></div>
+      <div><h4 id="health-weekly-title">Week to date</h4><p id="health-week-range" class="muted">${esc(range)}</p></div>
       <details id="health-nutrition-days">
         <summary>Manage days</summary>
         <div class="health-nutrition-editor">
@@ -40,9 +42,11 @@
       </details>
     </div>
     <dl class="health-week-totals">
-      <div><dt>Logged</dt><dd id="health-week-logged">—</dd></div>
+      <div class="health-balance" id="health-week-balance-card" aria-live="polite" aria-atomic="true">
+        <dt id="health-week-balance-label">Estimated balance</dt><dd id="health-week-balance">—</dd>
+      </div>
+      <div><dt>Total logged</dt><dd id="health-week-logged">—</dd></div>
       <div><dt>Total burned</dt><dd id="health-week-burned">—</dd></div>
-      <div><dt>Estimated balance</dt><dd id="health-week-balance">—</dd></div>
     </dl>
     <p class="health-week-status muted" id="health-week-status" role="status"></p>`;
     const get = name => slot.querySelector('#health-week-' + name);
@@ -59,13 +63,17 @@
       const preferences = getPreferences();
       const {logged, burned, pairedDays, excluded} = summarize(dates, records, preferences);
       const net = logged - burned;
+      const balance = !pairedDays ? 'unavailable' : net < 0 ? 'deficit' : net > 0 ? 'surplus' : 'balanced';
       get('logged').textContent = pairedDays ? integer.format(logged) + ' kcal' : '—';
       get('burned').textContent = pairedDays ? integer.format(burned) + ' kcal' : '—';
-      get('balance').textContent = pairedDays
-        ? net === 0 ? '0 kcal · balanced' : integer.format(Math.abs(net)) + (net < 0 ? ' kcal deficit' : ' kcal surplus')
-        : '—';
+      get('balance-card').dataset.balance = balance;
+      get('balance-label').textContent = {
+        deficit: 'Estimated deficit', surplus: 'Estimated surplus', balanced: 'Balanced', unavailable: 'Estimated balance',
+      }[balance];
+      const sign = net < 0 ? '−' : net > 0 ? '+' : '';
+      get('balance').textContent = pairedDays ? sign + integer.format(Math.abs(net)) + ' kcal' : '—';
       const included = dates.length - excluded;
-      const coverage = included ? `Calories matched on ${pairedDays}/${included} days` : 'All days excluded';
+      const coverage = included ? `${pairedDays} of ${included} days with both values` : 'All days excluded';
       get('status').textContent = loading ? 'Loading this week’s Garmin data…' : [
         error, coverage, excluded && included ? `${excluded} excluded` : '',
         caloriesUnavailable ? 'Garmin calorie data is unavailable.' : '',

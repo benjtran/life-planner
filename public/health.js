@@ -21,7 +21,7 @@
   function axisStep(values) {
     const interval = Math.max(400, ...values) / 4;
     const magnitude = 10 ** Math.floor(Math.log10(interval));
-    return [1, 2, 2.5, 5, 10].find(multiplier => multiplier * magnitude >= interval) * magnitude;
+    return [1, 2, 2.5, 3, 4, 5, 10].find(multiplier => multiplier * magnitude >= interval) * magnitude;
   }
 
   function mount(view, {hosted, today, weekStart, addDays, pretty, esc, getPreferences, saveNutritionDay}) {
@@ -42,12 +42,11 @@
             <button type="button" id="health-history" aria-pressed="false">History</button>
             <span class="view-switcher-highlight" aria-hidden="true"></span>
           </div>
-          <label class="health-jump">Jump to date <input type="date" id="health-date" max="${today}" value="${today}" required></label>
+          <label class="health-jump"><span>Jump to date</span><input type="date" id="health-date" max="${today}" value="${today}" required></label>
         </div>
-        <section class="panel health-nutrition" id="health-weekly" aria-labelledby="health-weekly-title"></section>
         <section class="panel health-panel" id="health-panel" aria-labelledby="health-chart-title">
           <div class="health-panel-header">
-            <div><h2 id="health-chart-title">Daily activity</h2><p id="health-period" class="muted"></p></div>
+            <div><h2 id="health-chart-title">Daily trends</h2><p id="health-period" class="muted"></p></div>
             <div class="health-selection" id="health-selection">
               <p><time id="health-selected-date"></time></p>
               <p id="health-goal-key" class="health-outcome-key muted" hidden><span>${goalMark('Goal met')} Goal met</span><span>${goalMark('Below goal')} Below goal</span></p>
@@ -58,7 +57,35 @@
               <button type="button" class="btn" id="health-next">Next</button>
             </div>
           </div>
-          <div id="health-data"></div>
+          <div id="health-data">
+            <div class="health-charts" id="health-dashboard">
+              <section class="health-chart-section calories-chart" aria-labelledby="health-calories-chart-title">
+                <h3 id="health-calories-chart-title"><span class="health-chart-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M13 3c1 4-1 5-1 8 2 0 3-2 3-4 5 4 6 8 4 11a8 8 0 0 1-14 0c-2-4 0-8 4-11-1 3 0 5 1 5-1-4 1-6 3-9Z"/></svg></span>Calories</h3>
+                <section class="health-nutrition" id="health-weekly" aria-labelledby="health-weekly-title"></section>
+                <div class="health-calorie-key" role="group" aria-label="Calories for the selected day">
+                  ${calories.map(({key, name, className}) => `<span class="${className}"><span class="health-calorie-swatch" aria-hidden="true"></span><span>${name}</span><strong id="health-${key}-chart">—</strong></span>`).join('')}
+                </div>
+                <div id="health-calories-plot"></div>
+                <p class="health-chart-note muted" id="health-calorie-note"></p>
+              </section>
+              <section class="health-chart-section steps-chart" aria-labelledby="health-steps-chart-title">
+                <div class="health-chart-header">
+                  <h3 id="health-steps-chart-title"><span class="health-chart-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 14c3.5 0 5-2.5 6-6l3 1 2 5h3a3 3 0 0 1 3 3v2H3v-3a2 2 0 0 1 1-2Zm-1 3h18m-10-5 2-1m0 3 2-1"/></svg></span>Steps</h3>
+                  <div class="health-chart-reading"><p id="health-steps" class="health-chart-value">—</p><p class="health-stat-goal" id="health-steps-goal" hidden></p></div>
+                </div>
+                <div id="health-steps-plot"></div>
+              </section>
+              <section class="health-chart-section sleep-chart" aria-labelledby="health-sleep-chart-title">
+                <div class="health-chart-header">
+                  <h3 id="health-sleep-chart-title"><span class="health-chart-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20.9 13.3A9 9 0 1 1 10.7 3.1 7.2 7.2 0 0 0 20.9 13.3Z"/></svg></span>Sleep</h3>
+                  <div class="health-chart-reading"><p id="health-sleep" class="health-chart-value">—</p><p class="health-stat-goal" id="health-sleep-goal" hidden></p></div>
+                </div>
+                <div id="health-sleep-plot"></div>
+                <p class="health-chart-note muted">Sleep is shown on the day it ended.</p>
+              </section>
+            </div>
+            <div id="health-history-data" hidden></div>
+          </div>
         </section>
       </div>
       <details class="panel health-setup" id="health-connection" hidden>
@@ -129,8 +156,11 @@
       get('history').setAttribute('aria-pressed', String(mode === 'history'));
       get('date').value = end;
       get('selection').hidden = mode === 'history';
-      get('chart-title').textContent = mode === 'history' ? 'Daily history' : 'Daily activity';
+      get('chart-title').textContent = mode === 'history' ? 'Daily history' : 'Daily trends';
+      get('chart-title').classList.toggle('sr-only', mode === 'week');
       get('panel').classList.toggle('is-dashboard', mode === 'week');
+      get('dashboard').hidden = mode === 'history';
+      get('history-data').hidden = mode === 'week';
       if (mode === 'history') get('goal-key').hidden = true;
       get('period').textContent = pretty(start) + ' – ' + pretty(end);
       get('next').disabled = end >= today;
@@ -203,31 +233,16 @@
       const maxSleep = Math.max(...days.flatMap(day => [day.sleepSeconds ?? 0, day.sleepGoalSeconds ?? 0]));
       const sleepIncrementHours = Math.max(3, Math.ceil(maxSleep / (4 * secondsPerHour)));
       get('goal-key').hidden = !days.some(day => day.stepGoal > 0 || day.sleepGoalSeconds > 0);
-      get('data').innerHTML = `<div class="health-charts">
-        <section class="health-chart-section steps-chart" aria-labelledby="health-steps-chart-title">
-          <div class="health-chart-header">
-            <h3 id="health-steps-chart-title"><span class="health-chart-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 14c3.5 0 5-2.5 6-6l3 1 2 5h3a3 3 0 0 1 3 3v2H3v-3a2 2 0 0 1 1-2Zm-1 3h18m-10-5 2-1m0 3 2-1"/></svg></span>Steps</h3>
-            <div class="health-chart-reading"><p id="health-steps" class="health-chart-value">—</p><p class="health-stat-goal" id="health-steps-goal" hidden></p></div>
-          </div>
-          ${drawBars(days, {metric: 'steps', goalMetric: 'stepGoal', increment: stepsIncrement, formatValue: count, formatTick: number.format, unit: 'steps', goalLabel: 'Garmin step goal'})}
-        </section>
-        <section class="health-chart-section sleep-chart" aria-labelledby="health-sleep-chart-title">
-          <div class="health-chart-header">
-            <h3 id="health-sleep-chart-title"><span class="health-chart-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20.9 13.3A9 9 0 1 1 10.7 3.1 7.2 7.2 0 0 0 20.9 13.3Z"/></svg></span>Sleep duration</h3>
-            <div class="health-chart-reading"><p id="health-sleep" class="health-chart-value">—</p><p class="health-stat-goal" id="health-sleep-goal" hidden></p></div>
-          </div>
-          ${drawBars(days, {metric: 'sleepSeconds', goalMetric: 'sleepGoalSeconds', increment: sleepIncrementHours * secondsPerHour, formatValue: duration, formatTick: seconds => seconds / secondsPerHour + 'h', unit: 'sleep', goalLabel: 'Garmin Sleep Coach goal'})}
-          <p class="health-chart-note muted">Sleep is shown on the day it ended.</p>
-        </section>
-        <section class="health-chart-section calories-chart" aria-labelledby="health-calories-chart-title">
-          <h3 id="health-calories-chart-title"><span class="health-chart-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M13 3c1 4-1 5-1 8 2 0 3-2 3-4 5 4 6 8 4 11a8 8 0 0 1-14 0c-2-4 0-8 4-11-1 3 0 5 1 5-1-4 1-6 3-9Z"/></svg></span>Calories</h3>
-          <div class="health-calorie-key" role="group" aria-label="Calories for the selected day">
-            ${calories.map(({key, name, className}) => `<span class="${className}"><span class="health-calorie-swatch" aria-hidden="true"></span>${name} <strong id="health-${key}-chart">—</strong></span>`).join('')}
-          </div>
-          ${drawCalorieBars(days)}
-          <p class="health-chart-note muted">${calorieNote(days)}</p>
-        </section>
-      </div>`;
+      get('steps-plot').innerHTML = drawBars(days, {
+        metric: 'steps', goalMetric: 'stepGoal', increment: stepsIncrement, formatValue: count,
+        formatTick: number.format, unit: 'steps', goalLabel: 'Garmin step goal',
+      });
+      get('sleep-plot').innerHTML = drawBars(days, {
+        metric: 'sleepSeconds', goalMetric: 'sleepGoalSeconds', increment: sleepIncrementHours * secondsPerHour,
+        formatValue: duration, formatTick: seconds => seconds / secondsPerHour + 'h', unit: 'sleep', goalLabel: 'Garmin Sleep Coach goal',
+      });
+      get('calories-plot').innerHTML = drawCalorieBars(days);
+      get('calorie-note').textContent = calorieNote(days);
       selectDay(selected);
     }
 
@@ -295,8 +310,10 @@
               ${goalLine}
               <span class="health-bar-label" aria-hidden="true">${label.split(' ').map(part => `<span>${part}</span>`).join('')}</span>
             </span>
-            <span class="health-weekday" aria-hidden="true">${dayName.format(localDate(date))}</span>
-            ${status ? goalMark(status) : ''}
+            <span class="health-day-footer" aria-hidden="true">
+              <span class="health-weekday">${dayName.format(localDate(date))}</span>
+              ${status ? goalMark(status) : ''}
+            </span>
           </button>`;
       });
     }
@@ -306,7 +323,7 @@
       const days = [...displayDays.values()].filter(day =>
         day.date >= start && day.date <= end && metrics.some(metric => day[metric] !== undefined)
       ).reverse();
-      get('data').innerHTML = days.length ? `<table class="health-history">
+      get('history-data').innerHTML = days.length ? `<table class="health-history">
         <thead><tr><th scope="col">Date</th><th scope="col">Steps</th><th scope="col">Sleep</th><th scope="col">Logged (kcal)</th><th scope="col">Burned (kcal)</th></tr></thead>
         <tbody>${days.map(day => `<tr><th scope="row">${esc(pretty(day.date))}</th><td>${count(day.steps)}</td><td>${duration(day.sleepSeconds)}</td><td>${count(day.caloriesLogged)}</td><td>${count(day.caloriesBurned)}</td></tr>`).join('')}</tbody>
       </table>${caloriesUnavailable ? '<p class="health-chart-note muted">Calorie data could not be loaded from Garmin.</p>' : ''}` : `<p class="empty">${loading ? 'Loading history…' : error ? 'History is unavailable for this period.' : 'No Garmin records for this date range.'}</p>`;

@@ -3,7 +3,7 @@
   --bar-active: #24546c;
   --bar-active-ink: #fff;
   display: grid;
-  gap: 16px;
+  gap: 12px;
 }
 
 :root[data-theme="dark"] .health-view {
@@ -31,7 +31,7 @@
 .health-source, .health-toolbar, .health-panel-header { justify-content: space-between; }
 .health-source { min-height: 40px; }
 .health-source p, .health-panel-header p { font-size: .875rem; }
-.health-content, .health-setup-body { display: grid; gap: 16px; }
+.health-content, .health-setup-body { display: grid; gap: 12px; }
 .health-setup, .health-panel { padding: clamp(14px, 2vw, 22px); }
 .health-setup summary { cursor: pointer; font-weight: 650; }
 .health-setup summary:focus-visible { outline: 2px solid var(--accent-hover); outline-offset: 3px; }
@@ -60,8 +60,15 @@
 .health-selection { display: grid; gap: 3px; }
 .health-selection > p:first-child { font-weight: 650; }
 
-.health-chart-section { margin-top: 18px; }
-.health-chart-section + .health-chart-section { padding-top: 14px; border-top: 1px solid var(--line); }
+.health-panel.is-dashboard { padding: 0; border: 0; background: transparent; }
+.health-charts { display: grid; gap: 12px; margin-top: 12px; }
+.health-chart-section {
+  min-width: 0;
+  padding: clamp(12px, 1.5vw, 20px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
 .health-chart-section h3 { display: flex; align-items: center; gap: 9px; font-size: 1.0625rem; font-weight: 700; }
 .health-chart-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .health-chart-reading { min-width: 0; text-align: right; }
@@ -88,14 +95,14 @@
 }
 :root[data-theme="dark"] :is(.calories-chart, .calorie-burned) { --bar-fill: #d49a71; --bar-active: #f3c9a8; }
 :root[data-theme="dark"] .calorie-logged { --bar-fill: #71b3a3; --bar-active: #a6d9cd; }
-.calories-chart .health-chart { padding-top: 13px; }
-.calories-chart .health-day-plot { gap: 2px; }
-.calories-chart .health-bar { width: min(41%, 27px); }
+.calories-chart .health-chart { --plot-height: clamp(196px, 29vh, 320px); padding-top: 14px; }
+.calories-chart .health-day-plot { gap: clamp(2px, .45vw, 5px); }
+.calories-chart .health-bar { width: min(42%, 36px); }
 .calories-chart .health-bar.calorie-burned:not(.is-missing) { background-image: var(--burned-pattern); }
-.health-calorie-key { display: flex; flex-wrap: wrap; gap: 6px 17px; margin-top: 8px; font-size: .875rem; color: var(--muted); }
-.health-calorie-key > span { display: flex; align-items: center; gap: 5px; }
+.health-calorie-key { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: .875rem; color: var(--muted); }
+.health-calorie-key > span { display: flex; align-items: baseline; gap: 5px; }
 .health-calorie-key strong { font-variant-numeric: tabular-nums; color: var(--ink); }
-.health-calorie-swatch { width: 12px; height: 12px; border-radius: 3px; background: var(--bar-fill) var(--burned-pattern, none); }
+.health-calorie-swatch { width: 12px; height: 12px; align-self: center; border-radius: 3px; background: var(--bar-fill) var(--burned-pattern, none); }
 
 .health-outcome-key { display: flex; flex-wrap: wrap; gap: 5px 14px; font-size: .875rem; }
 .health-outcome-key > span { display: inline-flex; align-items: center; gap: 5px; }
@@ -115,7 +122,7 @@
 
 .health-chart {
   --axis-width: 3rem;
-  --plot-height: clamp(120px, 19vw, 170px);
+  --plot-height: clamp(152px, 32vw, 208px);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   padding-top: 36px;
@@ -146,7 +153,8 @@
 }
 
 .health-chart-bars.has-goals { --goal-row-height: 1.125rem; }
-.health-chart-bars.has-goals .health-day { grid-template-rows: var(--plot-height) var(--day-label-height) var(--goal-row-height); }
+.health-day-footer { display: grid; grid-template-rows: var(--day-label-height); }
+.health-chart-bars.has-goals .health-day-footer { grid-template-rows: var(--day-label-height) var(--goal-row-height); row-gap: var(--day-row-gap); }
 .health-chart-bars.has-goals .health-day-highlight { inset-block-end: calc(var(--goal-row-height) + var(--day-row-gap)); }
 
 .health-day-highlight {
@@ -169,7 +177,7 @@
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-rows: var(--plot-height) var(--day-label-height);
+  grid-template-rows: var(--plot-height) auto;
   row-gap: var(--day-row-gap);
   padding: 0;
   border: 0;
@@ -239,7 +247,7 @@
 .health-goal-value.is-met > span { background: transparent; }
 .health-goal-value.is-met:where(:not(.is-above)) { color: var(--bar-active-ink); }
 
-@media (max-width: 820px), (min-width: 1200px) and (max-width: 1460px) {
+@media (max-width: 820px), (min-width: 1100px) and (max-width: 1199px) {
   .health-chart:has(.health-chart-bars.has-goals) { padding-top: 3.5rem; }
   .health-goal-value { --value-clearance: 1.8rem; }
   .health-goal-value.is-met {
@@ -252,7 +260,7 @@
 
 .health-day[aria-pressed="true"] .health-bar:not(.is-missing) { background-color: var(--bar-active); }
 .health-day[aria-pressed="true"] .health-bar-label { font-weight: 760; }
-.health-weekday { display: grid; place-items: center; color: var(--muted); font-size: .8rem; }
+.health-weekday { display: grid; place-items: center; min-height: var(--day-label-height); color: var(--muted); font-size: .8rem; }
 .health-day[aria-pressed="true"] .health-weekday { color: var(--ink); font-weight: 730; }
 .health-chart-note { font-size: .875rem; margin-top: 10px; }
 
@@ -263,6 +271,15 @@
 .health-panel .empty { margin-top: 12px; }
 
 @media (max-width: 520px) {
+  .health-jump > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .health-jump input { max-width: 8.5rem; font-size: .9rem; }
   .health-chart { --axis-width: 2.4rem; }
   .health-chart-bars { --day-gap: 2px; }
   .health-chart-grid, .health-bar-label { font-size: .6875rem; }
@@ -272,24 +289,30 @@
   .health-history th, .health-history td { padding-inline: 3px; font-size: .75rem; }
 }
 
-@media (min-width: 1200px) {
+@media (min-width: 1100px) {
   .health-view:not(.health-setup) { grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
   .health-content { display: contents; }
   .health-view > .health-setup, .health-content > :not(.health-toolbar) { grid-column: 1 / -1; }
   .health-toolbar { justify-content: flex-end; }
-  .health-panel.is-dashboard { padding: 0; border: 0; background: transparent; }
-  .health-charts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
-  .health-chart-section, .health-chart-section + .health-chart-section {
-    min-width: 0;
-    margin: 0;
-    padding: 12px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--panel);
-  }
-  .health-chart { --axis-width: 2.4rem; --plot-height: clamp(102px, 15vh, 150px); }
+  .health-charts { grid-template-columns: minmax(0, 1.36fr) minmax(0, 1fr); align-items: start; }
+  .calories-chart { grid-row: span 2; }
+  .health-chart { --axis-width: 2.65rem; --plot-height: clamp(122px, 16vh, 172px); }
   .health-chart-bars { --day-gap: 3px; }
-  .health-chart-grid, .health-bar-label { font-size: .6875rem; }
-  .health-weekday { font-size: .75rem; }
-  .steps-chart .health-bar-label { letter-spacing: -.025em; }
+}
+
+@media (min-width: 1200px) {
+  .health-chart-section { padding: 12px 15px; }
+  .health-chart-section:not(.calories-chart) .health-chart { padding-top: 31px; }
+  .health-chart-bars.has-goals .health-day-footer { display: flex; align-items: center; justify-content: center; gap: 3px; min-height: var(--day-label-height); }
+  .health-chart-bars.has-goals .health-day-highlight { inset-block-end: 0; }
+  .health-day-footer .health-weekday { font-size: .75rem; }
+  .health-day-footer .health-goal-mark { inline-size: 13px; block-size: 13px; }
+  .health-day-footer .health-goal-mark svg { width: 10px; height: 10px; }
+}
+
+@media (min-width: 1200px) and (max-height: 820px) {
+  .main-inner:has(.health-panel.is-dashboard:not([hidden])) .page-heading { margin-bottom: 14px; }
+  .health-view:not(.health-setup) { row-gap: 8px; }
+  .health-charts { gap: 9px 12px; margin-top: 8px; }
+  .health-chart-section:not(.calories-chart) .health-chart { padding-top: 25px; }
 }
