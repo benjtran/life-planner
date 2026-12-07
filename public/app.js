@@ -212,13 +212,12 @@
     return useState(next, [...past, {state, message}], [], message);
   }
 
-  function saveNutritionDay(date, details) {
-    const message = 'excluded' in details ? (details.excluded ? 'Day excluded from weekly nutrition.' : 'Day included in weekly nutrition.') : 'Protein updated.';
+  function saveNutritionDay(date, excluded) {
+    const message = excluded ? 'Day excluded from weekly calories.' : 'Day included in weekly calories.';
     return change(message, next => {
       const days = next.nutritionDays ??= {};
-      const day = {...days[date], ...details};
+      const day = {...days[date], excluded};
       if (!day.excluded) delete day.excluded;
-      if (day.proteinGrams == null) delete day.proteinGrams;
       if (Object.keys(day).length) days[date] = day;
       else delete days[date];
     });

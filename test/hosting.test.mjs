@@ -50,7 +50,6 @@ test('Garmin is private per account and returns only the requested daily metrics
   const token = `header.${Buffer.from(JSON.stringify({exp: Math.floor(Date.now() / 1000) + 600})).toString('base64url')}.signature`;
   const upstream = [];
   let summarizingCaloriesFails = false;
-  let proteinRequestFails = false;
   const garminWorker = createHostedHandler({}, async (url, {headers, method, redirect}) => {
     const {origin, pathname, searchParams} = new URL(url);
     assert.equal(origin, 'https://personal.connectapi.garmin.com');
@@ -80,14 +79,6 @@ test('Garmin is private per account and returns only the requested daily metrics
         {calendarDate: '2026-11-29', calories: {consumedValue: 2210, burnedTotal: 2400}},
       ]});
     }
-    if (pathname.startsWith('/nutrition-service/food/logs/')) {
-      assert.equal(searchParams.get('includeGoals'), 'false');
-      assert.equal(searchParams.get('includeMedia'), 'false');
-      const date = pathname.split('/').at(-1);
-      if (date === '2026-11-24' && proteinRequestFails) return new Response(null, {status: 503});
-      const grams = {'2026-11-23': 0, '2026-11-24': 80, '2026-11-26': 76.5, '2026-11-28': -5}[date] ?? null;
-      return Response.json({mealDate: date, dailyNutritionContent: {protein: grams, fat: 76}, dailyNutritionGoals: {protein: 111}});
-    }
     assert.equal(pathname, '/sleep-service/sleep/dailySleepSummariesByDate');
     assert.equal(searchParams.get('startDate'), '2026-11-23');
     assert.equal(searchParams.get('endDate'), '2026-11-28');
@@ -106,7 +97,7 @@ test('Garmin is private per account and returns only the requested daily metrics
   assert.equal((await connect('owner', 'https://another.example')).status, 403);
   assert.equal((await get('owner', '/api/garmin?start=2026-10-01&end=2026-11-28')).status, 400);
   assert.equal((await get('owner', '/api/garmin?start=2026-11-31&end=2026-12-01')).status, 400);
-  assert.equal((await get('owner', '/api/garmin?start=2026-11-23&end=2026-11-30&protein=1')).status, 400);
+  assert.equal((await get('owner', '/api/garmin?start=2026-11-23&end=2026-11-30&metrics=calories')).status, 400);
   assert.deepEqual(await (await get('owner')).json(), {connected: false});
   assert.equal(upstream.length, 0);
   assert.equal((await connect('owner', 'https://daymark.example', 'redirect-test-key')).status, 502);
@@ -138,7 +129,6 @@ test('Garmin is private per account and returns only the requested daily metrics
     {date: '2026-11-28', steps: 4567, sleepSeconds: 29100, sleepGoalSeconds: 28200, caloriesLogged: 1520, caloriesBurned: 2432},
   ]);
   assert.equal(payload.caloriesUnavailable, false);
-  assert.equal(payload.proteinUnavailable, undefined);
   assert.ok(Number.isFinite(Date.parse(payload.syncedAt)));
   assert.deepEqual(await (await get('other')).json(), {connected: false});
   summarizingCaloriesFails = true;
@@ -148,25 +138,15 @@ test('Garmin is private per account and returns only the requested daily metrics
   assert.equal(partial.days.at(-1).caloriesBurned, undefined);
 
   summarizingCaloriesFails = false;
-  const beforeNutrition = upstream.length;
-  const nutrition = await (await get('owner', health + '&protein=1')).json();
-  assert.equal(nutrition.proteinUnavailable, false);
-  assert.deepEqual(nutrition.days, [
-    {date: '2026-11-23', caloriesBurned: 1965, proteinGrams: 0},
-    {date: '2026-11-24', proteinGrams: 80},
+  const beforeCalories = upstream.length;
+  const calories = await (await get('owner', health + '&metrics=calories')).json();
+  assert.equal(calories.caloriesUnavailable, false);
+  assert.deepEqual(calories.days, [
+    {date: '2026-11-23', caloriesBurned: 1965},
     {date: '2026-11-25', caloriesLogged: 0},
-    {date: '2026-11-26', proteinGrams: 76.5},
     {date: '2026-11-28', caloriesLogged: 1520, caloriesBurned: 2432},
   ]);
-  assert.deepEqual(upstream.slice(beforeNutrition), [
-    '/usersummary-service/v2/dailysummaries',
-    ...[23, 24, 25, 26, 27, 28].map(day => '/nutrition-service/food/logs/2026-11-' + day),
-  ]);
-  proteinRequestFails = true;
-  const partialNutrition = await (await get('owner', health + '&protein=1')).json();
-  assert.equal(partialNutrition.proteinUnavailable, true);
-  assert.equal(partialNutrition.caloriesUnavailable, false);
-  assert.deepEqual(partialNutrition.days, nutrition.days.filter(day => day.date !== '2026-11-24'));
+  assert.deepEqual(upstream.slice(beforeCalories), ['/usersummary-service/v2/dailysummaries']);
 
   const disconnect = (origin, user = 'owner') => garminWorker.fetch(request('/api/garmin', user, {
     method: 'DELETE', headers: {Origin: origin},
