@@ -37,7 +37,7 @@
       <details id="health-nutrition-days">
         <summary>Manage days</summary>
         <div class="health-nutrition-editor">
-          <p class="muted">Check a date to exclude its calories and protein. You can enter protein manually when Garmin has no value.</p>
+          <p class="muted">Check a date to exclude its calories and protein. If you log protein in MyFitnessPal, enter the daily grams here.</p>
           <div class="health-nutrition-days">${dates.map(date => `
             <div class="health-nutrition-day" data-nutrition-day="${date}">
               <label class="health-exclude-day"><input type="checkbox" data-exclude-nutrition="${date}" aria-label="Exclude ${esc(pretty(date))} from weekly totals"><span>${esc(pretty(date))}</span></label>
@@ -56,7 +56,10 @@
       <div><dt>Estimated balance</dt><dd id="health-week-balance">—</dd></div>
       <div><dt>Protein</dt><dd id="health-week-protein">—</dd></div>
     </dl>
-    <p class="health-week-status muted" id="health-week-status" role="status"></p>`;
+    <div class="health-week-footer">
+      <p class="health-week-status muted" id="health-week-status" role="status"></p>
+      <button type="button" class="text-action" id="health-week-add-protein" hidden>Add protein</button>
+    </div>`;
     const get = name => slot.querySelector('#health-week-' + name);
     let records = new Map();
     let error = '';
@@ -79,12 +82,16 @@
         : '—';
       get('protein').textContent = proteinDays ? grams.format(protein) + ' g' : '—';
       const included = dates.length - excluded;
-      const coverage = `Calories matched on ${pairedDays}/${included} days · Protein recorded on ${proteinDays}/${included} days`;
+      const coverage = included ? [
+        `Calories matched on ${pairedDays}/${included} days`,
+        proteinDays ? `Protein available for ${proteinDays}/${included} days` : 'No protein data received from Garmin',
+      ].join(' · ') : 'All days excluded';
       get('status').textContent = loading ? 'Loading this week’s Garmin data…' : [
-        error, coverage, excluded ? `${excluded} excluded` : '',
+        error, coverage, excluded && included ? `${excluded} excluded` : '',
         caloriesUnavailable ? 'Garmin calorie data is unavailable.' : '',
-        proteinUnavailable ? 'Some Garmin protein data is unavailable.' : '',
+        proteinUnavailable && proteinDays ? 'Some Garmin protein data is unavailable.' : '',
       ].filter(Boolean).join(' · ');
+      get('add-protein').hidden = loading || proteinDays >= included;
       for (const row of slot.querySelectorAll('[data-nutrition-day]')) {
         const date = row.dataset.nutritionDay;
         const preference = preferences[date];
@@ -144,6 +151,14 @@
       }
     }
 
+    get('add-protein').addEventListener('click', () => {
+      const preferences = getPreferences();
+      const date = dates.findLast(date => !preferences[date]?.excluded &&
+        !hasProtein(records.get(date)?.proteinGrams ?? preferences[date]?.proteinGrams));
+      if (!date) return;
+      slot.querySelector('#health-nutrition-days').open = true;
+      slot.querySelector(`[data-manual-protein="${date}"]`)?.focus();
+    }, {signal: events.signal});
     slot.addEventListener('change', event => {
       const check = event.target;
       if (!check.dataset.excludeNutrition) return;

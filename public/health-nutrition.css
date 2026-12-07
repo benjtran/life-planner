@@ -12,6 +12,8 @@
 }
 .health-nutrition-header h2 { font-size: 1.025rem; letter-spacing: -.02em; }
 .health-nutrition-header p, .health-week-status { font-size: .8rem; }
+.health-week-footer { display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; }
+.health-week-footer .text-action { padding: 0; font-size: .8rem; text-decoration: underline; }
 .health-nutrition-header details[open] { flex: 1 1 100%; }
 .health-nutrition-header summary { min-height: 36px; padding-block: 7px; color: var(--muted); font-size: .875rem; font-weight: 620; cursor: pointer; }
 .health-nutrition-editor { display: grid; gap: 8px; padding-block-end: 4px; }

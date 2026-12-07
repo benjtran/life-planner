@@ -20,7 +20,7 @@ From the hosted address in Safari, select **Share → Add to Home Screen** and t
 
 Open **Health** on the hosted app and connect with a Garmin Connect Personal API key. Health shows steps, sleep duration, and calories in aligned seven-day charts ending today. **History** and the date picker let you browse earlier Garmin records.
 
-**This week’s nutrition** covers Monday through today. Its estimated calorie balance compares logged intake with Garmin’s total burn estimate on days with both values. **Manage days** lets you exclude a date from the calorie and protein totals or enter protein when Garmin has no value. If MyFitnessPal is linked to Garmin Connect, its logged calorie totals can appear after they sync to Garmin.
+**This week’s nutrition** covers Monday through today. Its estimated calorie balance compares logged intake with Garmin’s total burn estimate on days with both values. **Manage days** lets you exclude a date from the calorie and protein totals. MyFitnessPal sends logged calories through its Garmin link. Use **Add protein** to enter daily grams from MyFitnessPal when Garmin has no protein data.
 
 The hosted Worker requires a Sites secret named `GARMIN_KEY_ENCRYPTION_KEY` with 32 random bytes encoded as 64 hexadecimal characters. Each Garmin key is encrypted and stored for the signed-in account. Keep this secret stable across deployments. Health reads metrics from Garmin on demand and keeps the results out of the planner database. To stop syncing, select **Disconnect Garmin** in Health. Garmin Connect can revoke the key itself.
 
