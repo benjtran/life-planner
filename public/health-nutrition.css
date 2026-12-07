@@ -28,10 +28,10 @@
 .health-balance { padding: 7px 9px; border-radius: var(--control-radius); background: var(--raised); }
 .health-balance dt { color: inherit; font-weight: 650; }
 .health-week-totals .health-balance dd { font-size: clamp(1.05rem, 2vw, 1.65rem); line-height: 1.12; }
-.health-balance[data-balance="deficit"] { color: #194773; background: #dcebf8; }
-.health-balance[data-balance="surplus"] { color: #744014; background: #f8e6d3; }
-:root[data-theme="dark"] .health-balance[data-balance="deficit"] { color: #b9ddff; background: #1e3850; }
-:root[data-theme="dark"] .health-balance[data-balance="surplus"] { color: #ffd0a0; background: #4a3020; }
+.health-balance[data-balance="deficit"] { color: #175534; background: #dcefe1; }
+.health-balance[data-balance="surplus"] { color: #7e2029; background: #f8e0e2; }
+:root[data-theme="dark"] .health-balance[data-balance="deficit"] { color: #b5edc6; background: #183b29; }
+:root[data-theme="dark"] .health-balance[data-balance="surplus"] { color: #ffc4c9; background: #4a242b; }
 
 @media (max-width: 660px) {
   .health-nutrition-days { grid-template-columns: minmax(0, 1fr); }
