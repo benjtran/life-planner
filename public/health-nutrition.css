@@ -28,9 +28,9 @@
 .health-balance { padding: 7px 9px; border-radius: var(--control-radius); background: var(--raised); }
 .health-balance dt { color: inherit; font-weight: 650; }
 .health-week-totals .health-balance dd { font-size: clamp(1.05rem, 2vw, 1.65rem); line-height: 1.12; }
-.health-balance[data-balance="deficit"] { color: #175534; background: #dcefe1; }
+.health-balance[data-balance="deficit"] { color: #0d4923; background: #a2f5af; }
 .health-balance[data-balance="surplus"] { color: #7e2029; background: #f8e0e2; }
-:root[data-theme="dark"] .health-balance[data-balance="deficit"] { color: #b5edc6; background: #183b29; }
+:root[data-theme="dark"] .health-balance[data-balance="deficit"] { color: #a3ffb9; background: #145229; }
 :root[data-theme="dark"] .health-balance[data-balance="surplus"] { color: #ffc4c9; background: #4a242b; }
 
 @media (max-width: 660px) {
