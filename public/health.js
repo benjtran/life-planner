@@ -24,7 +24,7 @@
     return [1, 2, 2.5, 5, 10].find(multiplier => multiplier * magnitude >= interval) * magnitude;
   }
 
-  function mount(view, {hosted, today, addDays, pretty, esc}) {
+  function mount(view, {hosted, today, weekStart, addDays, pretty, esc, getPreferences, saveNutritionDay}) {
     if (!hosted) {
       view.innerHTML = '<section class="health-view panel health-setup"><h2>Garmin Connect</h2><p class="muted">Garmin sync is available in the hosted lifesolver app.</p></section>';
       return;
@@ -44,6 +44,7 @@
           </div>
           <label class="health-jump">Jump to date <input type="date" id="health-date" max="${today}" value="${today}" required></label>
         </div>
+        <section class="panel health-nutrition" id="health-weekly" aria-labelledby="health-weekly-title"></section>
         <section class="panel health-panel" id="health-panel" aria-labelledby="health-chart-title">
           <div class="health-panel-header">
             <div><h2 id="health-chart-title">Daily activity</h2><p id="health-period" class="muted"></p></div>
@@ -90,6 +91,12 @@
     let controller;
     let loading = false;
     let changingKey = false;
+    let nutrition;
+
+    function clearNutrition() {
+      nutrition?.dispose();
+      nutrition = undefined;
+    }
 
     function period() {
       if (mode === 'history') return [addDays(historyEnd, -27), historyEnd];
@@ -130,7 +137,13 @@
       get('previous').setAttribute('aria-label', mode === 'week' ? 'Previous 7 days' : 'Previous 28 days');
       get('next').setAttribute('aria-label', mode === 'week' ? 'Next 7 days' : 'Next 28 days');
 
-      if (!connected || reconnect) return;
+      if (!connected || reconnect) {
+        clearNutrition();
+        return;
+      }
+      nutrition ??= window.DaymarkHealthNutrition.mount(get('weekly'), {
+        today, weekStart, addDays, pretty, esc, getPreferences, saveDay: saveNutritionDay,
+      });
       if (mode === 'week') drawWeek(start);
       else drawHistory(start, end);
     }
@@ -361,6 +374,7 @@
         }
         connected = data.connected;
         reconnect = false;
+        clearNutrition();
         get('key').value = '';
         displayDays = new Map();
         caloriesUnavailable = false;
@@ -417,7 +431,10 @@
       const day = event.target.closest('[data-health-day]')?.dataset.healthDay;
       if (day) selectDay(day);
     });
-    get('sync').addEventListener('click', () => load());
+    get('sync').addEventListener('click', () => {
+      nutrition?.refresh();
+      load();
+    });
     get('key-form').addEventListener('submit', event => {
       event.preventDefault();
       setConnection('PUT', get('key').value.trim());
@@ -426,6 +443,13 @@
       if (window.confirm('Disconnect Garmin from lifesolver?')) setConnection('DELETE');
     });
     load();
+    return {
+      drawNutrition: () => nutrition?.draw(),
+      dispose() {
+        controller?.abort();
+        clearNutrition();
+      }
+    };
   }
 
   window.DaymarkHealth = {mount};

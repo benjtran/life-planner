@@ -1,0 +1,44 @@
+.health-nutrition {
+  display: grid;
+  gap: 8px;
+  padding: 12px clamp(12px, 1.5vw, 18px);
+}
+.health-nutrition-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.health-nutrition-header h2 { font-size: 1.025rem; letter-spacing: -.02em; }
+.health-nutrition-header p, .health-week-status { font-size: .8rem; }
+.health-nutrition-header details[open] { flex: 1 1 100%; }
+.health-nutrition-header summary { min-height: 36px; padding-block: 7px; color: var(--muted); font-size: .875rem; font-weight: 620; cursor: pointer; }
+.health-nutrition-editor { display: grid; gap: 8px; padding-block-end: 4px; }
+.health-nutrition-days { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 24px; }
+.health-nutrition-day {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  padding-block: 4px;
+  border-block-start: 1px solid var(--line);
+}
+.health-exclude-day { display: flex; align-items: center; gap: 7px; min-height: 32px; font-size: .875rem; cursor: pointer; }
+.health-exclude-day input { width: 16px; height: 16px; min-height: 0; margin: 0; accent-color: var(--accent); }
+.health-protein-source { font-size: .8rem; }
+.health-protein-form { display: flex; gap: 5px; align-items: center; }
+.health-protein-form input { width: 8rem; min-height: 36px; font-size: 1rem; padding-block: 3px; }
+.health-protein-form .btn { min-height: 36px; padding: 4px 8px; }
+.health-week-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.health-week-totals > div { display: grid; align-content: start; gap: 2px; min-width: 0; }
+.health-week-totals dt { color: var(--muted); font-size: .8rem; }
+.health-week-totals dd { margin: 0; font-size: clamp(1rem, 1.6vw, 1.32rem); font-weight: 720; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 660px) {
+  .health-nutrition-days { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .health-week-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

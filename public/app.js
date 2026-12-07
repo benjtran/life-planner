@@ -46,6 +46,7 @@
   const taskFilters = {day: 'all', all: 'open'};
   let taskScope = 'day';
   let trainingView = 'workout';
+  let healthView;
   let templateId = '';
   let runTypeId = '';
   let toastTimer;
@@ -114,8 +115,12 @@
     }
     if (section === 'health') {
       if (!$('view').querySelector('.health-view')) {
-        window.DaymarkHealth.mount($('view'), {hosted, today: dateKey(new Date()), addDays, pretty, esc});
-      }
+        const healthToday = dateKey(new Date());
+        healthView = window.DaymarkHealth.mount($('view'), {
+          hosted, today: healthToday, weekStart: mondayOf(healthToday), addDays, pretty, esc,
+          getPreferences: () => state.nutritionDays || {}, saveNutritionDay,
+        });
+      } else healthView?.drawNutrition();
       return;
     }
     const weekStart = mondayOf(date);
@@ -207,6 +212,18 @@
     return useState(next, [...past, {state, message}], [], message);
   }
 
+  function saveNutritionDay(date, details) {
+    const message = 'excluded' in details ? (details.excluded ? 'Day excluded from weekly nutrition.' : 'Day included in weekly nutrition.') : 'Protein updated.';
+    return change(message, next => {
+      const days = next.nutritionDays ??= {};
+      const day = {...days[date], ...details};
+      if (!day.excluded) delete day.excluded;
+      if (day.proteinGrams == null) delete day.proteinGrams;
+      if (Object.keys(day).length) days[date] = day;
+      else delete days[date];
+    });
+  }
+
   async function changeCompletion(item, message, apply) {
     const saved = await change(message, apply);
     if (saved && !item.done) {
@@ -279,6 +296,10 @@
   function navigate(target) {
     if (!(target in sections)) return;
     const changed = target !== section;
+    if (changed && section === 'health') {
+      healthView?.dispose();
+      healthView = undefined;
+    }
     if (changed && target === 'tasks' && taskScope === 'all') taskFilters.all = 'open';
     section = target;
     render();
