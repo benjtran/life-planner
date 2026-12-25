@@ -26,12 +26,17 @@ function app(state) {
         if (!elements.has(id)) elements.set(id, {
           querySelector: () => null,
           querySelectorAll: () => [],
+          replaceChildren: () => {},
           addEventListener: () => {}
         });
         return elements.get(id);
       }
     },
-    window: {DaymarkViews: {calendar: () => ''}, addEventListener: () => {}},
+    window: {
+      DaymarkViews: {calendar: () => ''},
+      matchMedia: () => ({matches: false, addEventListener: () => {}}),
+      addEventListener: () => {}
+    },
     HTMLInputElement: Input,
     FormData: class extends Map {
       constructor(form) { super(Object.entries(form.values)); }

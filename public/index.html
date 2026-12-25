@@ -41,11 +41,14 @@
       <div id="view"></div>
     </div>
   </main>
-  <nav id="mobile-nav" class="mobile-nav section-switcher" aria-label="Main navigation"></nav>
+  <div class="mobile-dock">
+    <div id="mobile-workout-actions"></div>
+    <nav id="mobile-nav" class="mobile-nav section-switcher" aria-label="Main navigation"></nav>
+    <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+  </div>
   <dialog id="devices" class="device-dialog" aria-labelledby="device-title"></dialog>
   <dialog id="task-editor" class="device-dialog" aria-labelledby="task-editor-title"></dialog>
   <dialog id="session-exercise-picker" class="device-dialog" aria-labelledby="session-exercise-title"></dialog>
-  <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
   <noscript>lifesolver needs JavaScript to display and save your planner.</noscript>
 </body>
 </html>

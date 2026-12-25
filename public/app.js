@@ -4,6 +4,8 @@
   const key = 'daymark-planner-v1';
   const $ = (id) => document.getElementById(id);
   const hosted = Boolean(document.querySelector('meta[name="daymark-hosted"]'));
+  const mobileLayout = window.matchMedia('(max-width: 660px)');
+  const mobileWorkoutActions = $('mobile-workout-actions');
   const copy = (value) => JSON.parse(JSON.stringify(value));
   const pad = (value) => String(value).padStart(2, '0');
   const dateKey = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -78,10 +80,22 @@
   const manualTask = task => ({...task, kind: 'task'});
   const itemsFor = (value) => [...state.tasks.filter(task => task.due === value).map(manualTask), ...activitiesFor(state, value, today)];
 
+  function placeWorkoutActions() {
+    const session = $('view').querySelector('.workout-session');
+    if (!session) return;
+    const actions = mobileWorkoutActions.firstElementChild || session.querySelector('.workout-actions');
+    const destination = mobileLayout.matches ? mobileWorkoutActions : session;
+    if (!actions || actions.parentElement === destination) return;
+    const focused = document.activeElement;
+    destination.append(actions);
+    if (actions.contains(focused)) focused.focus({preventScroll: true});
+  }
+
   function render() {
     const focused = document.activeElement;
-    const focusRegion = focused?.closest('#sidebar, #mobile-nav, #topbar, #heading, #view');
+    const focusRegion = focused?.closest('#sidebar, #mobile-nav, #mobile-workout-actions, #topbar, #heading, #view');
     const focusData = focused?.matches('button[data-action]') ? Object.entries(focused.dataset) : null;
+    mobileWorkoutActions.replaceChildren();
     const previousCalendarPeriod = $('view').querySelector('.planner-calendar')?.dataset.period;
     const previousWeek = $('view').querySelector('.planner-schedule.is-week');
     const previousWeekDate = previousWeek?.querySelector('.schedule-day.is-selected [data-action="select-date"]')?.dataset.date;
@@ -127,6 +141,7 @@
     const allItems = section === 'tasks' && taskScope === 'all' ? [...state.tasks.map(manualTask), ...Array.from({length: 7}, (_, offset) => activitiesFor(state, addDays(weekStart, offset), today)).flat()] : [];
     const ctx = {state, date: section === 'training' ? workoutDate : date, today, view, esc, pretty, addDays, taskTone, taskFilter: taskFilters[taskScope], taskScope, itemsFor, allItems, weekStart, trainingView, templateId, runTypeId, progressExercise, progressMetric};
     $('view').innerHTML = window.DaymarkViews[section](ctx);
+    placeWorkoutActions();
     const calendar = $('view').querySelector('.planner-calendar');
     if (calendar && previousCalendarPeriod && calendar.dataset.period !== previousCalendarPeriod) {
       calendar.classList.add('period-changed');
@@ -143,7 +158,8 @@
     }
     if (focusRegion && focusData) {
       const replacement = Array.from(focusRegion.querySelectorAll('button[data-action]')).find(button => !button.disabled && button.getClientRects().length && focusData.every(([key, value]) => button.dataset[key] === value));
-      const fallback = focusRegion === $('view') && (activeTrainingTab || focusRegion.querySelector('[data-action="calendar-view"][aria-pressed="true"], [data-action="task-filter"][aria-pressed="true"]'));
+      const fallback = (focusRegion === $('view') || focusRegion === mobileWorkoutActions) &&
+        (activeTrainingTab || focusRegion.querySelector('[data-action="calendar-view"][aria-pressed="true"], [data-action="task-filter"][aria-pressed="true"]'));
       (replacement || fallback)?.focus?.({preventScroll: true});
     }
   }
@@ -302,6 +318,7 @@
     if (changed && target === 'tasks' && taskScope === 'all') taskFilters.all = 'open';
     section = target;
     render();
+    $('workspace').scrollTop = 0;
     window.scrollTo(0, 0);
     if (changed) {
       const heading = $('workspace').querySelector('h1');
@@ -517,6 +534,7 @@
   });
   window.addEventListener('scroll', positionChartTooltip, {capture: true, passive: true});
   window.addEventListener('resize', positionChartTooltip);
+  mobileLayout.addEventListener('change', placeWorkoutActions);
 
   document.addEventListener('click', (event) => {
     const point = event.target.closest('[data-chart-point]');
@@ -642,7 +660,7 @@
         return Promise.resolve(changeWorkout('Workout completed.', (_, next) => {
           next.plannedCompletions[workoutItemId(session)] = true;
         }, true)).then(saved => {
-          if (saved && workoutDate === session) $('view').querySelector('[data-action="view-workout-task"]')?.focus({preventScroll: true});
+          if (saved && workoutDate === session) document.querySelector('.workout-actions [data-action="view-workout-task"]')?.focus({preventScroll: true});
         });
       }
       case 'view-workout-task': return leaveWorkout(() => {

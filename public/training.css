@@ -101,13 +101,15 @@
 .cardio-entry { max-width: 180px; }
 .workout-actions { position: sticky; z-index: 1; bottom: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; padding-block: 10px; background: var(--canvas); }
 .workout-actions .btn { min-height: 44px; }
-body:has(.workout-actions) .toast { bottom: 76px; }
+@media (min-width: 661px) {
+  body:has(.workout-actions) .toast { bottom: 76px; }
+}
 
 @media (max-width: 660px) {
   .set-heading, .set-row { grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr) 36px; gap: 7px; }
-  .workout-actions { bottom: calc(64px + env(safe-area-inset-bottom)); }
+  .training-exercise :is(input, button) { scroll-margin-bottom: 0; }
+  .workout-actions { position: static; margin: 0; padding: 8px 12px; border-top: 1px solid var(--line); }
   .workout-actions .btn { flex: 1 1 auto; padding-inline: 10px; }
-  body:has(.workout-actions) .toast { bottom: calc(134px + env(safe-area-inset-bottom)); }
 }
 
 .progress-intro { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; margin-bottom: 16px; }
