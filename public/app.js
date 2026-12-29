@@ -20,7 +20,7 @@
   const today = dateKey(new Date());
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
   const id = () => globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-  const {withDefaults, exerciseNameKey, workoutFor, pinWorkout, emptyWorkout, blankSet, activitiesFor, workoutItemId, formatRunPace, splitRunPace, applyWorkoutInputs, addSessionExercise, removeSessionExercise} = window.DaymarkSchedule;
+  const {withDefaults, exerciseNameKey, workoutFor, pinWorkout, hasSavedWorkout, moveSavedWorkout, emptyWorkout, blankSet, activitiesFor, workoutItemId, formatRunPace, splitRunPace, applyWorkoutInputs, addSessionExercise, removeSessionExercise} = window.DaymarkSchedule;
   const blankDay = () => ({workout: emptyWorkout(), cardio: ''});
   const taskTone = (due) => !due ? 'none' : due === today ? 'today' : due === addDays(today, 1) ? 'tomorrow' : due < today ? 'overdue' : 'later';
   const mondayOf = (value) => addDays(value, -((parseDate(value).getDay() + 6) % 7));
@@ -474,6 +474,48 @@
     });
   }
 
+  function openMoveWorkout() {
+    if (!hasSavedWorkout(state, workoutDate)) return;
+    const dialog = $('move-workout');
+    const title = state.days[workoutDate].workout.title || 'Workout';
+    dialog.innerHTML = `<div class="dialog-title"><h2 id="move-workout-title">Move workout</h2>
+      <button class="btn icon-button" type="button" data-action="close-move-workout" aria-label="Close Move workout">×</button></div>
+      <form class="device-body" data-form="move-workout">
+        <p class="muted">${esc(title)} · ${esc(pretty(workoutDate))}</p>
+        <label>New session date<input type="date" name="destination" max="${today}" required autofocus></label>
+        <p class="danger-text" role="alert" hidden></p>
+        <div class="actions"><button class="btn primary" type="submit">Move to this date</button></div>
+      </form>`;
+    dialog.showModal();
+  }
+
+  async function saveMovedWorkout(destination, form) {
+    const source = workoutDate;
+    const explain = message => {
+      const error = form.querySelector('[role="alert"]');
+      error.textContent = message;
+      error.hidden = false;
+    };
+    if (!validDate(destination) || destination > today || destination === source) return explain('Choose a different date, up to today.');
+    const preview = copy(state);
+    if (!moveSavedWorkout(preview, source, destination)) return explain('Choose an empty date. An existing workout will be kept.');
+
+    const submit = form.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    try {
+      const edited = workoutForms().some(formEdited);
+      if (edited && !await saveWorkoutProgress()) return explain('Save your workout entries before moving it.');
+      const next = edited ? copy(state) : preview;
+      if (edited && !moveSavedWorkout(next, source, destination)) return explain('That date is no longer available.');
+      const message = 'Workout moved to ' + pretty(destination) + '.';
+      if (!await useState(next, [...past, {state, message}], [], message)) return explain('Couldn’t move the workout. Try again.');
+      $('move-workout').close();
+      await showWorkoutDate(destination);
+    } finally {
+      submit.disabled = false;
+    }
+  }
+
   function createWorkoutForm() {
     trainingView = 'templates';
     templateId = '';
@@ -636,6 +678,8 @@
         return;
       }
       case 'workout-today': return showWorkoutDate(today);
+      case 'open-move-workout': return openMoveWorkout();
+      case 'close-move-workout': return $('move-workout').close();
       case 'open-session-exercise-picker': return openSessionExercisePicker();
       case 'close-session-exercise-picker': return $('session-exercise-picker').close();
       case 'remove-session-exercise': return changeWorkout('Exercise removed from this session.', workout => removeSessionExercise(workout, itemId), true);
@@ -703,6 +747,7 @@
     const data = new FormData(form);
     const get = (name) => String(data.get(name) ?? '').trim();
     switch (action) {
+      case 'move-workout': return saveMovedWorkout(get('destination'), form);
       case 'link-session-exercise': return saveSessionExercise({existingId: get('exercise')});
       case 'create-session-exercise': return saveSessionExercise({name: get('name')});
       case 'save-task': {

@@ -144,6 +144,30 @@
     return workout;
   }
 
+  function hasSavedWorkout(state, date) {
+    const workout = state.days[date]?.workout;
+    return Boolean(workout && (workout.title || workout.exercises.length || workout.skippedExerciseIds?.length));
+  }
+
+  function moveSavedWorkout(state, from, to) {
+    const completions = state.plannedCompletions;
+    const fromId = workoutItemId(from);
+    const toId = workoutItemId(to);
+    if (!hasSavedWorkout(state, from) || hasSavedWorkout(state, to) || Object.hasOwn(completions, toId)) return false;
+
+    const source = state.days[from];
+    const destination = state.days[to] ||= {cardio: ''};
+    destination.workout = source.workout;
+    destination.workoutPinned = true;
+    delete source.workout;
+    delete source.workoutPinned;
+    if (Object.hasOwn(completions, fromId)) {
+      completions[toId] = completions[fromId];
+      delete completions[fromId];
+    }
+    return true;
+  }
+
   function addSessionExercise(state, date, workout, exercise) {
     if (workout.skippedExerciseIds) workout.skippedExerciseIds = workout.skippedExerciseIds.filter(id => id !== exercise.id);
     const existing = workout.exercises.filter(entry => entry.kind !== 'cardio' && exerciseKey(entry) === exercise.id);
@@ -233,5 +257,5 @@
     return workout;
   }
 
-  window.DaymarkSchedule = {withDefaults, exerciseNameKey, workoutForLogging, previousWorkoutSets, workoutFor, pinWorkout, emptyWorkout, blankSet, activitiesFor, workoutItemId, formatRunPace, splitRunPace, applyWorkoutInputs, addSessionExercise, removeSessionExercise};
+  window.DaymarkSchedule = {withDefaults, exerciseNameKey, workoutForLogging, previousWorkoutSets, workoutFor, pinWorkout, hasSavedWorkout, moveSavedWorkout, emptyWorkout, blankSet, activitiesFor, workoutItemId, formatRunPace, splitRunPace, applyWorkoutInputs, addSessionExercise, removeSessionExercise};
 })();

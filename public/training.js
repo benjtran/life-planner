@@ -6,7 +6,7 @@
 
   function workoutView(ctx) {
     const {date, today, esc, pretty, state} = ctx;
-    const {workoutForLogging, previousWorkoutSets} = window.DaymarkSchedule;
+    const {workoutForLogging, previousWorkoutSets, hasSavedWorkout} = window.DaymarkSchedule;
     const previous = previousWorkoutSets(state, date);
     const workout = workoutForLogging(state, date, today, previous);
     const {title, exercises} = workout;
@@ -50,6 +50,7 @@
         <div class="session-date">
           <label>Session date<input id="training-date" type="date" data-change="workout-date" value="${esc(date)}"></label>
           ${date === today ? '' : '<button class="btn" type="button" data-action="workout-today">Today</button>'}
+          ${hasSavedWorkout(state, date) ? '<button class="btn" type="button" data-action="open-move-workout">Move workout</button>' : ''}
         </div>
       </div>
       ${current.length ? `<div class="exercise-list">${current.map(exerciseCard).join('')}</div>` : ''}

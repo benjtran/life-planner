@@ -5,7 +5,7 @@ import {runInNewContext} from 'node:vm';
 
 const window = {};
 runInNewContext(readFileSync(new URL('../public/schedule.js', import.meta.url), 'utf8'), {window});
-const {withDefaults, workoutFor, workoutForLogging, previousWorkoutSets, pinWorkout, blankSet, activitiesFor, applyWorkoutInputs, addSessionExercise, removeSessionExercise, formatRunPace, splitRunPace} = window.DaymarkSchedule;
+const {withDefaults, workoutFor, workoutForLogging, previousWorkoutSets, pinWorkout, moveSavedWorkout, blankSet, activitiesFor, applyWorkoutInputs, addSessionExercise, removeSessionExercise, formatRunPace, splitRunPace} = window.DaymarkSchedule;
 
 function planner() {
   return withDefaults({days: {}, tasks: [], templates: [{
@@ -52,6 +52,49 @@ test('logging a dated session preserves its sets through edits to the recurring 
   assert.equal(workoutFor(state, '2026-11-23', '2026-11-24').exercises[0].sets[0].reps, 8);
   assert.equal(workoutFor(state, '2026-11-23', '2026-11-24').exercises[0].sets[0].weight, 70);
   assert.equal(workoutFor(state, '2026-11-30').exercises[0].name, 'Barbell row');
+});
+
+test('moving a workout preserves its sets and completion and frees its old calendar date', () => {
+  const from = '2027-01-02';
+  const to = '2026-12-28';
+  const today = '2026-12-29';
+  const state = planner();
+  state.templates[0].weekdays = [6];
+  state.days[from] = {cardio: 'Original date note'};
+  const workout = pinWorkout(state, from, today);
+  workout.title = 'Chest and Back';
+  workout.exercises[0].sets[0] = {reps: 6, weight: 120};
+  state.days[to] = {cardio: 'Destination note'};
+  state.plannedCompletions['workout:' + from] = true;
+  state.plannedCompletions['run:' + from + ':easy'] = true;
+
+  assert.equal(moveSavedWorkout(state, from, to), true);
+  assert.equal(state.days[to].workout, workout);
+  assert.equal(state.days[to].cardio, 'Destination note');
+  assert.equal(state.days[from].cardio, 'Original date note');
+  assert.equal(state.days[from].workout, undefined);
+  assert.equal(state.plannedCompletions['run:' + from + ':easy'], true);
+  assert.equal(activitiesFor(state, to, today)[0].done, true);
+  assert.equal(activitiesFor(state, from, today)[0].title, 'Back Day');
+  assert.equal(activitiesFor(state, from, today)[0].done, false);
+  assert.equal(previousWorkoutSets(state, today).get('lat').date, to);
+  assert.equal(previousWorkoutSets(state, today).get('lat').sets[0].weight, 120);
+});
+
+test('moving a workout never overwrites another session or completion', () => {
+  const state = planner();
+  const from = '2026-11-23';
+  const to = '2026-11-30';
+  pinWorkout(state, from);
+  pinWorkout(state, to);
+  const before = JSON.stringify(state);
+  assert.equal(moveSavedWorkout(state, from, from), false);
+  assert.equal(moveSavedWorkout(state, from, to), false);
+  assert.equal(JSON.stringify(state), before);
+  delete state.days[to].workout;
+  state.plannedCompletions['workout:' + to] = true;
+  assert.equal(moveSavedWorkout(state, from, to), false);
+  assert.equal(state.days[to].workout, undefined);
 });
 
 test('an unfinished scheduled workout reflects plan edits and retains logged sets', () => {
